@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QSlider, QStackedWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
+import fluent_ui
 import glass
 from core import xair
 
@@ -70,6 +71,12 @@ FADER_QSS = ("QSlider::groove:vertical { background: #08080a; border: 1px solid 
              "stop:0.45 #eceef2, stop:0.46 #1b1b1f, stop:0.54 #1b1b1f, stop:0.55 #e4e6ea, stop:0.8 #aeb1b8, stop:1 #82858d); "
              "border: 1px solid #0c0c0e; height: 52px; margin: 0 -14px; border-radius: 4px; }")
 FADER_W = 66
+# Diseño nuevo: bloque blanco liso con la línea de posición (Qt no dibuja líneas sueltas: son tres franjas sin transición)
+FADER_FLAT = ("QSlider::groove:vertical { background: #000000; border: 1px solid #2a2a2c; width: 4px; } "
+              "QSlider::sub-page:vertical, QSlider::add-page:vertical { background: #000000; } "
+              "QSlider::handle:vertical { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ffffff, stop:0.47 #ffffff, "
+              "stop:0.471 #0b0b0c, stop:0.53 #0b0b0c, stop:0.531 #ffffff, stop:1 #ffffff); "
+              "border: none; height: 44px; margin: 0 -13px; border-radius: 2px; }")
 
 
 class Fader(QSlider):
@@ -78,7 +85,7 @@ class Fader(QSlider):
     def __init__(self, marks) -> None:
         super().__init__(Qt.Vertical)
         self.marks = marks
-        self.setStyleSheet(FADER_QSS)
+        self.setStyleSheet(FADER_FLAT if fluent_ui.on() else FADER_QSS)
         self.setFixedWidth(FADER_W)
 
     def paintEvent(self, ev) -> None:

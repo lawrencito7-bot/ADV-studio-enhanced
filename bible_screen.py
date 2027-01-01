@@ -211,7 +211,7 @@ class BibleScreen(QWidget):
 
     def _paint(self) -> None:
         pm = QPixmap(PV_W, PV_H)
-        pm.fill(QColor("#3a3f4a"))  # hace de video de fondo
+        pm.fill(QColor("#2e2e31"))  # hace de video de fondo
         p = self.win.tools.passage
         if p is not None and self._bible:
             look, e = self.win.engine.verse_look(), self.win.engine

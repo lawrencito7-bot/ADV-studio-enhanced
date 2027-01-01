@@ -180,7 +180,7 @@ class VoiceController:
 
 def _card(kind: str = "") -> tuple[QFrame, QVBoxLayout]:
     if fluent_ui.on():
-        f = glass.GlassFrame(radius=14.0)
+        f = glass.GlassFrame()
         f.setKind(kind)
     else:
         f = QFrame()

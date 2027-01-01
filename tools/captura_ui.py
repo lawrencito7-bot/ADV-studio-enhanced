@@ -52,15 +52,6 @@ if "--motor" in sys.argv:  # agrega entradas de ejemplo para ver mosaicos y mezc
         pump(2.0)
     except Exception as exc:  # noqa: BLE001
         print("motor no disponible en esta máquina:", exc)
-if "--hover" in sys.argv:  # fuerza la luz del cursor en un par de paneles para verla en la captura
-    import glass as _g
-    from PySide6.QtCore import QPointF
-
-    for panel in win.findChildren(_g.GlassFrame):
-        if panel.light and panel.width() > 200:
-            panel.hover, panel.pos_ = 1.0, QPointF(panel.width() * 0.35, panel.height() * 0.3)
-            panel.update()
-    pump(0.3)
 win.grab().save(out)
 if "--estados" in sys.argv:  # estados reales: el cursor de verdad sobre un panel, un botón y un canal; canal silenciado
     import widgets as _w

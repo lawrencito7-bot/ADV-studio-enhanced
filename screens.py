@@ -17,9 +17,9 @@ import volume
 from xair_dialog import Fader
 from audio import BUS_NAMES, FLOOR_DB
 from core import audiofx
-from widgets import LitFrame, MasterStrip, NativeVideo
+from widgets import HoverFrame, MasterStrip, NativeVideo
 
-SLIDE_MS = 520
+SLIDE_MS = 320
 TAB_W, TAB_H = 22, 132
 
 
@@ -139,15 +139,14 @@ class EdgeTab(QAbstractButton):
 
 
 class _Slide(QWidget):
-    """La animación: pinta dos fotos ya hechas sobre el fondo quieto. Una sale y se apaga mientras la otra entra y se enciende."""
+    """La animación: dos fotos ya hechas, una junto a la otra, que se corren como una sola pieza."""
 
-    GAP = 48  # aire entre las dos pantallas
+    GAP = 24  # aire entre las dos pantallas
 
     def __init__(self, parent: QWidget, old: QPixmap, new: QPixmap, d: int) -> None:
         super().__init__(parent)
         self.old, self.new, self.d, self.x = old, new, d, 0.0
         self.setAttribute(Qt.WA_OpaquePaintEvent)
-        self.bg = _background(parent)
         self.setGeometry(0, 0, parent.width(), parent.height())
 
     def move_to(self, t: float) -> None:
@@ -156,23 +155,15 @@ class _Slide(QWidget):
 
     def paintEvent(self, _ev) -> None:
         p = QPainter(self)
-        p.drawPixmap(0, 0, self.bg)  # el fondo queda quieto
+        p.fillRect(self.rect(), QColor("#000000"))
         span = self.width() + self.GAP
         shift = self.x * span * self.d
         p.setRenderHint(QPainter.SmoothPixmapTransform)  # posiciones con decimales: el final del recorrido no va a saltos
-        for pm, x, glow in ((self.old, -shift, 1.0 - self.x), (self.new, self.d * span - shift, self.x)):
-            if abs(x) < self.width() and glow > 0.0:
-                p.setOpacity(min(0.15 + glow, 1.0))
+        for pm, x in ((self.old, -shift), (self.new, self.d * span - shift)):
+            if abs(x) < self.width():
                 p.drawPixmap(QPointF(self.inset + x, 0), pm)
 
     inset = 0
-
-
-def _curve() -> QEasingCurve:
-    """Arranca rápido y frena largo y suave, como las pantallas de un teléfono."""
-    c = QEasingCurve(QEasingCurve.BezierSpline)
-    c.addCubicBezierSegment(QPointF(0.26, 0.9), QPointF(0.32, 1.0), QPointF(1.0, 1.0))
-    return c
 
 
 class SlideStack(QWidget):
@@ -263,7 +254,7 @@ class SlideStack(QWidget):
         new.hide()
         a = QVariantAnimation(self)
         a.setDuration(SLIDE_MS)
-        a.setEasingCurve(_curve())
+        a.setEasingCurve(QEasingCurve.InOutCubic)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
         a.valueChanged.connect(view.move_to)
@@ -271,20 +262,6 @@ class SlideStack(QWidget):
         self._group = a
         self._tabs()
         a.start()
-
-
-def _background(stack: QWidget) -> QPixmap:
-    """El fondo de la ventana que queda detrás de las pantallas, pintado una sola vez."""
-    ratio = stack.devicePixelRatioF()
-    pm = QPixmap(stack.size() * ratio)
-    pm.setDevicePixelRatio(ratio)
-    pm.fill(QColor("#0c0c10"))
-    back = stack.parentWidget()
-    while back is not None and not isinstance(back, glass.Backdrop):
-        back = back.parentWidget()
-    if back is not None:
-        back.render(pm, QPoint(), QRegion(QRect(stack.mapTo(back, QPoint()), stack.size())), QWidget.RenderFlag(0))
-    return pm
 
 
 def _snapshot(page: QWidget) -> QPixmap:
@@ -341,7 +318,7 @@ def _small_btn(text: str, tip: str, checkable: bool = True, name: str = "") -> Q
     return b
 
 
-class ChannelStrip(LitFrame):
+class ChannelStrip(HoverFrame):
     """Canal grande de la pantalla de Audio: volumen en dB, medidor con picos, Mute/Solo/Mono, mezclas y efectos."""
 
     menu_requested = Signal(object, QPoint)

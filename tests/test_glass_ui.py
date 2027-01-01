@@ -1,12 +1,12 @@
-"""Diseño Liquid Glass: selector de pantallas, vidrio guardado como foto, textos con «…» y hojas de estilo."""
+"""Diseño nuevo: selector de pantallas, respuesta al mouse, textos con «…» y hojas de estilo."""
 import os
 import unittest
 from types import SimpleNamespace
-from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtCore import QPoint  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtCore import QEvent, Qt  # noqa: E402
+from PySide6.QtGui import QFont  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
 
 import fluent_ui  # noqa: E402
 import glass  # noqa: E402
@@ -28,95 +28,54 @@ class SegmentedTest(unittest.TestCase):
         self.assertEqual([b.isChecked() for b in seg.buttons], [False, True, False])
 
 
-class GlassFrameTest(unittest.TestCase):
-    def test_el_vidrio_en_reposo_se_pinta_una_vez_por_tamano(self):
-        g = glass.GlassFrame(light=False)
-        g.resize(200, 100)
-        with mock.patch.object(g, "_paint_rest", wraps=g._paint_rest) as paint:
-            for _ in range(5):
-                g.grab()
-            self.assertEqual(paint.call_count, 1)
-            g.resize(240, 100)
-            g.grab()
-            g.setKind("onair")  # otro color de borde: foto nueva
-            g.grab()
-            self.assertEqual(paint.call_count, 3)
-
-
-class LightTest(unittest.TestCase):
-    """La luz se mueve cuadro a cuadro con step(); aquí se llama a mano, sin temporizador ni mouse."""
-
+class HoverTest(unittest.TestCase):
     def setUp(self):
-        self.g = glass.GlassFrame(light=False)
-        self.g.resize(400, 300)
+        self.fx = glass.Effects()
 
-    def run_to(self, x, y, frames=60, active=True):
-        pos = self.g.mapToGlobal(QPoint(x, y))
-        return [self.g.step(pos, True, active) for _ in range(frames)]
+    def send(self, w, kind):
+        self.assertFalse(self.fx.eventFilter(w, QEvent(kind)))  # nunca se queda con el evento
 
-    def test_sigue_al_cursor_y_se_detiene_al_llegar(self):
-        self.run_to(100, 100, 1)
-        self.run_to(300, 200, 1)
-        self.assertTrue(100 < self.g.pos_.x() < 300)  # con inercia: no salta
-        moving = self.run_to(300, 200)
-        self.assertAlmostEqual(self.g.pos_.x(), 300, delta=1)
-        self.assertEqual(self.g.hover, 1.0)
-        self.assertFalse(moving[-1])  # quieta: no repinta más
+    def test_el_boton_recibe_una_sola_capa_que_no_estorba_al_clic(self):
+        b = QPushButton("Corte")
+        b.resize(100, 32)
+        self.send(b, QEvent.Enter)
+        layer = b._hover
+        self.assertTrue(layer.testAttribute(Qt.WA_TransparentForMouseEvents))
+        self.assertEqual(layer.fade.endValue(), 1.0)
+        self.send(b, QEvent.Leave)
+        self.assertEqual(layer.fade.endValue(), 0.0)
+        self.send(b, QEvent.Enter)
+        self.assertIs(b._hover, layer)
 
-    def test_brilla_al_acercarse_y_se_apaga_lejos(self):
-        self.run_to(-40, 150)
-        self.assertTrue(0.0 < self.g.hover < 1.0)
-        self.run_to(-900, 150)
-        self.assertEqual(self.g.hover, 0.0)
+    def test_apagado_no_responde(self):
+        b = QPushButton("Corte")
+        b.setEnabled(False)
+        self.send(b, QEvent.Enter)
+        self.assertFalse(hasattr(b, "_hover"))
 
-    def test_sin_ventana_activa_se_apaga(self):
-        self.run_to(100, 100)
-        self.run_to(100, 100, active=False)
-        self.assertEqual(self.g.hover, 0.0)
+    def test_el_nivel_vuelve_desde_donde_este(self):
+        f = glass.Fade(widgets.QWidget())
+        f._set(0.4)
+        f.to(0.0)
+        self.assertEqual((f.startValue(), f.endValue()), (0.4, 0.0))
 
-    def test_la_gota_del_selector_se_estira_y_termina_en_su_sitio(self):
-        seg = glass.Segmented(("Biblia", "Producción", "Audio"))
-        seg.show()
-        app.processEvents()
-        seg.setCurrent(2)
-        seg._anim.stop()
-        rest = seg.buttons[2].width()
-        seg._flow(0.4)
-        self.assertGreater(seg._w, rest)
-        seg._flow(1.0)
-        self.assertEqual((seg._x, seg._w), (seg.buttons[2].x(), rest))
+    def test_los_rotulos_van_en_mayusculas_sin_cambiar_el_texto(self):
+        lab = QLabel("Escenas")
+        lab.setObjectName("heading")
+        self.send(lab, QEvent.Show)
+        self.assertEqual(lab.font().capitalization(), QFont.AllUppercase)
+        self.assertEqual(lab.text(), "Escenas")
 
 
-@unittest.skipIf(glass.np is None, "sin numpy no hay refracción")
-class RefractionTest(unittest.TestCase):
-    def test_el_canto_dobla_el_fondo_y_el_centro_no(self):
-        a = glass._refract(400, 300, 100, 100, 1200, 700, 20.0)
-        self.assertEqual((a.width(), a.height()), (200, 150))
-        with mock.patch.object(glass, "BEND", 0.0):
-            b = glass._refract(400, 300, 100, 100, 1200, 700, 20.0)
-        self.assertEqual(a.pixel(100, 75), b.pixel(100, 75))
-        self.assertTrue(any(a.pixel(1, y) != b.pixel(1, y) for y in range(20, 130)))
+class SolidTest(unittest.TestCase):
+    def test_el_fondo_es_negro_liso(self):
+        b = glass.Backdrop()
+        b.resize(300, 200)
+        img = b.grab().toImage()
+        self.assertEqual({img.pixelColor(x, y).name() for x in range(2, 298, 7) for y in range(2, 198, 7)}, {"#000000"})
 
-    def test_todo_es_gris(self):
-        img = glass._refract(200, 120, 0, 0, 800, 500, 20.0)
-        for x in range(0, 100, 9):
-            c = img.pixelColor(x, 30)
-            self.assertLessEqual(max(c.red(), c.green(), c.blue()) - min(c.red(), c.green(), c.blue()), 9)
-
-    def test_tamanos_extremos(self):
-        for w, h in ((1, 1), (3, 200), (900, 2)):
-            self.assertFalse(glass._refract(w, h, 5000, -40, 10, 10, 20.0).isNull())
-
-    def test_al_moverse_el_panel_cambia_lo_que_deja_ver(self):
-        host = glass.Backdrop()
-        host.resize(800, 500)
-        g = glass.GlassFrame(host, light=False)
-        g.setGeometry(20, 20, 150, 90)
-        g.grab()
-        before = g._rest[0]
-        g.move(400, 200)
-        g.grab()
-        self.assertNotEqual(before, g._rest[0])
+    def test_sin_degradados(self):
+        self.assertNotIn("gradient", theme.build_qss(True, True))
 
 
 class StackTest(unittest.TestCase):
