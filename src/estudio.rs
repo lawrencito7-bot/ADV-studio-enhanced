@@ -248,6 +248,9 @@ pub struct Estudio {
     pub escucha: bool,
     /// Master, A y B.
     pub mezclas: [f32; 3],
+    /// La última vez que al motor casi no le alcanzó el tiempo para cada cuadro.
+    justa: Option<Instant>,
+    vueltas: u32,
     pub biblia: Option<Biblia>,
     pub pasaje: Option<Pasaje>,
     pub mostrados: Vec<Pasaje>,
@@ -379,6 +382,8 @@ impl Estudio {
             elegido: None,
             escucha: false,
             mezclas: [PISO; 3],
+            justa: None,
+            vueltas: 0,
             biblia: None,
             pasaje: None,
             mostrados: Vec::new(),
@@ -994,7 +999,12 @@ impl Estudio {
             cambio |= (n - self.mezclas[b]).abs() > 0.3 && n.max(self.mezclas[b]) > -60.0;
             self.mezclas[b] = n;
         }
-        cambio
+        // Si la PC va justa primero va el video: por un rato los medidores se pintan cuatro veces menos.
+        if self.motor.as_ref().is_some_and(|m| m.fps().1 * f64::from(m.cfg.fps) > 800.0) {
+            self.justa = Some(Instant::now());
+        }
+        self.vueltas = self.vueltas.wrapping_add(1);
+        cambio && (self.vueltas.is_multiple_of(4) || self.justa.is_none_or(|t| t.elapsed() > Duration::from_secs(10)))
     }
 
     // -- videos -------------------------------------------------------------------------------------
