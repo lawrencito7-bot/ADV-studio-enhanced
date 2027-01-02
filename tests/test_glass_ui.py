@@ -7,6 +7,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEvent, QPoint, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 
 import fluent_ui  # noqa: E402
 import glass  # noqa: E402
@@ -95,6 +96,44 @@ class ButtonGlassTest(unittest.TestCase):
         seg = glass.Segmented(("A", "B"))
         self.polish(seg.buttons[0])
         self.assertFalse(hasattr(seg.buttons[0], "_lens"))
+
+
+class BackdropTest(unittest.TestCase):
+    """El fondo reacciona al mouse, pero en reposo es negro puro."""
+
+    def setUp(self):
+        self.b = glass.Backdrop()
+        self.b.resize(900, 600)
+        self.now = 100.0
+        clock = mock.patch.object(glass.time, "monotonic", lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def run_at(self, x, y, moved, frames=120):
+        pos = self.b.mapToGlobal(QPoint(x, y))
+        return [self.b.step(pos, moved, True) for _ in range(frames)]
+
+    def color(self, x, y):
+        return self.b.grab().toImage().pixelColor(x, y)
+
+    def test_se_ilumina_en_gris_bajo_el_mouse_y_el_resto_sigue_negro(self):
+        self.run_at(300, 300, True)
+        c = self.color(300, 300)
+        self.assertTrue(20 < c.red() < 60 and c.red() == c.green() == c.blue())
+        self.assertEqual(self.color(700, 300).name(), "#000000")
+
+    def test_quieto_se_apaga_y_deja_de_repintar(self):
+        self.run_at(300, 300, True)
+        self.now += glass.Backdrop.REST_S + 0.1
+        self.assertFalse(self.run_at(300, 300, False)[-1])
+        self.assertEqual(self.color(300, 300).name(), "#000000")
+
+    def test_un_clic_suelta_una_onda_que_termina(self):
+        QTest.mouseClick(self.b, Qt.LeftButton, pos=QPoint(450, 300))
+        self.assertEqual((self.b.wave, self.b.wave_at.toPoint()), (1.0, QPoint(450, 300)))
+        self.now += 10
+        self.run_at(450, 300, False)
+        self.assertEqual((self.b.wave, self.color(450, 300).name()), (0.0, "#000000"))
 
 
 class SolidTest(unittest.TestCase):

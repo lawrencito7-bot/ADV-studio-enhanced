@@ -1,6 +1,6 @@
 """Vidrio líquido al estilo de iOS, sobre negro sólido.
 
-- El fondo es negro liso. El cuerpo del vidrio (canto grueso, filo de luz en diagonal) se pinta una vez por tamaño y se
+- El fondo es negro puro; solo mientras el mouse se mueve lo acompaña una luz gris por detrás del vidrio. El cuerpo del vidrio (canto grueso, filo de luz en diagonal) se pinta una vez por tamaño y se
   guarda como foto: los medidores de audio se mueven encima 10 veces por segundo y solo copian esa foto.
 - La gota del selector (`Segmented`) es una lente: aumenta el texto que tiene debajo, crece y se estira al moverse.
 - La luz que sigue al mouse la mueve un solo temporizador: 60 veces por segundo mientras algo cambia (30 al grabar o
@@ -11,10 +11,11 @@
 from __future__ import annotations
 
 import math
+import time
 import weakref
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
+from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
                            QRadialGradient, QRegion)
 from PySide6.QtWidgets import QApplication, QButtonGroup, QFrame, QHBoxLayout, QPushButton, QToolButton, QWidget
 from shiboken6 import isValid
@@ -23,16 +24,6 @@ RADIUS = 24.0
 GLOW_RADIUS = 180.0
 REACH = 130.0  # a esta distancia del borde, por fuera, un panel ya empieza a recibir la luz del cursor
 _TINT = {"ref": QColor(255, 255, 255), "onair": QColor(255, 69, 58), "live": QColor(190, 190, 196)}
-
-
-class Backdrop(QWidget):
-    """Fondo de la ventana: negro liso con una línea en el borde, que la separa de un escritorio oscuro."""
-
-    def paintEvent(self, _e) -> None:
-        p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#000000"))
-        p.setPen(QColor("#262628"))
-        p.drawRect(self.rect().adjusted(0, 0, -1, -1))
 
 
 def _white(alpha: float) -> QColor:
@@ -356,6 +347,114 @@ class ButtonGlass(QObject):
             if lens is not None:
                 lens.fit()
         return False
+
+
+def _halo() -> QPixmap:
+    """Luz redonda del fondo. Lleva un grano mínimo: un degradado tan oscuro, sin él, se vería en anillos."""
+    n, peak = 2 * Backdrop.REACH, Backdrop.PEAK
+    try:
+        import numpy as np
+    except ImportError:
+        pm = QPixmap(n, n)
+        pm.fill(Qt.transparent)
+        g = QRadialGradient(n / 2, n / 2, n / 2)
+        for at, k in ((0.0, 1.0), (0.3, 0.68), (0.6, 0.22), (1.0, 0.0)):
+            g.setColorAt(at, _white(peak * k))
+        p = QPainter(pm)
+        p.fillRect(pm.rect(), g)
+        p.end()
+        return pm
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32) + 0.5
+    d = np.clip(np.hypot(x - n / 2, y - n / 2) / (n / 2), 0, 1)
+    light = peak * (0.5 + 0.5 * np.cos(np.pi * d)) ** 1.6
+    light = np.floor(light + np.random.default_rng(7).random((n, n)) * np.minimum(light, 1.0)).astype(np.uint8)
+    px = np.repeat(light[..., None], 4, axis=2).copy()  # blanco con alfa, ya premultiplicado
+    return QPixmap.fromImage(QImage(px.data, n, n, 4 * n, QImage.Format_ARGB32_Premultiplied).copy())
+
+
+class Backdrop(QWidget):
+    """Fondo de la ventana: negro liso. Al mover el mouse, una luz gris lo sigue por detrás del vidrio, y un clic en el
+    fondo suelta una onda. Si el mouse se queda quieto la luz se apaga y el fondo vuelve a ser negro puro."""
+
+    REACH, PEAK = 230, 46  # radio de la luz y su fuerza máxima (de 255)
+    REST_S = 1.2  # segundos sin mover el mouse antes de apagarse
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.level, self.pos_ = 0.0, QPointF(0, 0)
+        self.wave, self.wave_at = 0.0, QPointF(0, 0)
+        self._seen = 0.0
+        self._photo: QPixmap | None = None
+        _register(self)
+
+    def _area(self) -> QRect:
+        r = self.REACH
+        return QRect(int(self.pos_.x()) - r - 1, int(self.pos_.y()) - r - 1, 2 * r + 3, 2 * r + 3)
+
+    def _wave_radius(self) -> float:
+        return 30.0 + 250.0 * (1.0 - self.wave) ** 0.7
+
+    def _wave_area(self) -> QRect:
+        r = int(self._wave_radius()) + 22
+        return QRect(int(self.wave_at.x()) - r, int(self.wave_at.y()) - r, 2 * r, 2 * r)
+
+    def mousePressEvent(self, event) -> None:
+        self.ripple(event.position())
+        super().mousePressEvent(event)
+
+    def ripple(self, at: QPointF) -> None:
+        self.wave, self.wave_at = 1.0, QPointF(at)
+
+    def step(self, global_pos, moved: bool, active: bool) -> bool:
+        now = time.monotonic()
+        loc = QPointF(self.mapFromGlobal(global_pos))
+        if moved and active and self.rect().contains(loc.toPoint()):
+            self._seen = now
+        target = 1.0 if active and now - self._seen < self.REST_S else 0.0
+        changed = False
+        if self.wave > 0.0:
+            before = self._wave_area()
+            self.wave = max(0.0, self.wave - 0.032)
+            self.update(before.united(self._wave_area()))
+            changed = True
+        if self.level == 0.0 and target == 0.0:
+            return changed
+        before = self._area() if self.level > 0.0 else QRect()
+        if self.level == 0.0:
+            self.pos_ = loc
+        level = self.level + (target - self.level) * (0.12 if target else 0.06)  # se enciende antes de lo que se apaga
+        if abs(target - level) < 0.02:
+            level = target
+        d = loc - self.pos_
+        far = abs(d.x()) + abs(d.y()) > 0.5
+        if far:
+            self.pos_ = self.pos_ + d * 0.2  # va detrás de la luz del vidrio: da sensación de profundidad
+        if far or level != self.level:
+            self.level = level
+            self.update(before.united(self._area()))
+            return True
+        return changed or target == 1.0  # encendida y quieta: sigue contando el tiempo para apagarse
+
+    def paintEvent(self, e) -> None:
+        p = QPainter(self)
+        p.fillRect(e.rect(), QColor("#000000"))
+        if self.level > 0.0:
+            if self._photo is None:
+                self._photo = _halo()
+            p.setOpacity(self.level)
+            p.drawPixmap(round(self.pos_.x()) - self.REACH, round(self.pos_.y()) - self.REACH, self._photo)
+            p.setOpacity(1.0)
+        if self.wave > 0.0:
+            p.setRenderHint(QPainter.Antialiasing)
+            r, a = self._wave_radius(), 60 * self.wave
+            g = QRadialGradient(self.wave_at, r + 20)
+            inner = max((r - 40) / (r + 20), 0.0)
+            for at, k in ((inner, 0.0), (r / (r + 20), 1.0), (1.0, 0.0)):
+                g.setColorAt(at, _white(a * k))
+            p.fillRect(self._wave_area(), g)
+            p.setRenderHint(QPainter.Antialiasing, False)
+        p.setPen(QColor("#262628"))
+        p.drawRect(self.rect().adjusted(0, 0, -1, -1))
 
 
 class GlassFrame(Lit, QFrame):

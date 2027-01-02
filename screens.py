@@ -139,14 +139,13 @@ class EdgeTab(QAbstractButton):
 
 
 class _Slide(QWidget):
-    """La animación: dos fotos ya hechas, una junto a la otra, que se corren como una sola pieza."""
+    """La animación: dos fotos ya hechas, una junto a la otra, que se corren como una sola pieza. Detrás se ve el fondo de la ventana."""
 
     GAP = 24  # aire entre las dos pantallas
 
     def __init__(self, parent: QWidget, old: QPixmap, new: QPixmap, d: int) -> None:
         super().__init__(parent)
         self.old, self.new, self.d, self.x = old, new, d, 0.0
-        self.setAttribute(Qt.WA_OpaquePaintEvent)
         self.setGeometry(0, 0, parent.width(), parent.height())
 
     def move_to(self, t: float) -> None:
@@ -155,7 +154,6 @@ class _Slide(QWidget):
 
     def paintEvent(self, _ev) -> None:
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#000000"))
         span = self.width() + self.GAP
         shift = self.x * span * self.d
         p.setRenderHint(QPainter.SmoothPixmapTransform)  # posiciones con decimales: el final del recorrido no va a saltos
