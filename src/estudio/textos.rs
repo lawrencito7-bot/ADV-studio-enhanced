@@ -1,7 +1,7 @@
 //! Lo que el programa escribe encima del video: versículos, títulos y subtítulos.
 
 use super::*;
-use crate::tarjeta::{Diseno, Estilo, TITULOS, VERSICULOS, diseno};
+use crate::tarjeta::{Diseno, Estilo, Sitio, TITULOS, VERSICULOS, diseno};
 use tiny_skia::Pixmap;
 
 impl Estudio {
@@ -57,7 +57,9 @@ impl Estudio {
     pub fn estilo(&self, l: Letrero) -> (&'static Diseno, Estilo) {
         let (lista, k, uno, todos) = Self::disenos(l);
         let v = &self.cfg.otro("text_style")[k];
-        let d = diseno(lista, v[uno].as_str().unwrap_or_default());
+        // El ADV anterior guardaba el fondo del título sin elegir diseño.
+        let antes = if v["plate"].is_string() { "imagen" } else { "" };
+        let d = diseno(lista, v[uno].as_str().unwrap_or(antes));
         (d, d.estilo(&v[todos][d.clave]))
     }
 
@@ -93,17 +95,26 @@ impl Estudio {
         self.guardar_estilo(l, d.clave, Some(Value::Null));
     }
 
-    /// Lado del título: -1 izquierda, 0 centro, 1 derecha.
-    pub fn lado_titulo(&self) -> i32 {
-        self.cfg.otro("text_style")["title"]["side"].as_i64().map_or(-1, |n| n.clamp(-1, 1) as i32)
+    /// Dónde van los títulos.
+    pub fn sitio_titulo(&self) -> Sitio {
+        let v = &self.cfg.otro("text_style")["title"];
+        let parte = |k: &str| v[k].as_f64().unwrap_or_default().clamp(0., 1.) as f32;
+        Sitio {
+            lado: v["side"].as_i64().map_or(-1, |n| n.clamp(-1, 1) as i32),
+            adentro: parte("in"),
+            arriba: parte("up"),
+            fondo: v["plate"].as_str().unwrap_or_default().into(),
+        }
     }
 
-    pub fn poner_lado_titulo(&mut self, lado: i32) {
+    /// Cambia una parte del sitio de los títulos: `side`, `in`, `up` o `plate`.
+    pub fn mover_titulo(&mut self, que: &str, valor: Value) {
         let d = self.estilo(Letrero::Titulo).0.clave;
         self.guardar_estilo(Letrero::Titulo, d, None);
         let mut v = self.cfg.otro("text_style").clone();
-        v["title"]["side"] = lado.into();
+        v["title"][que] = valor;
         self.cfg.poner_otro("text_style", v);
+        self.cambio();
         self.repintar(Letrero::Titulo);
     }
 
@@ -126,7 +137,7 @@ impl Estudio {
 
     /// Cómo queda el diseño, como PNG, para verlo antes de mostrarlo.
     pub fn muestra(&mut self, l: Letrero, medida: (u32, u32)) -> Option<Vec<u8>> {
-        let ((d, e), lado) = (self.estilo(l), self.lado_titulo());
+        let ((d, e), sitio) = (self.estilo(l), self.sitio_titulo());
         let (a, b) = match (l, &self.pasaje) {
             (Letrero::Titulo, _) => ("Ana Pérez".to_string(), t("Pastora").to_string()),
             (_, Some(p)) => (p.texto.clone(), p.cita()),
@@ -134,7 +145,7 @@ impl Estudio {
         };
         let p = self.pincel.get_or_insert_with(Pincel::nuevo);
         let dibujo = if l == Letrero::Titulo {
-            p.titulo(d.clave, &a, &b, &e, lado, medida)
+            p.titulo(d.clave, &a, &b, &e, &sitio, medida)
         } else {
             let (a, b) = p.paginas(d.clave, &a, &b, &e).swap_remove(0);
             p.versiculo(d.clave, &a, &b, &e, medida)
@@ -185,8 +196,8 @@ impl Estudio {
 
     fn pintar_titulo(&mut self, a: &str, b: &str) {
         self.titulo = (a.into(), b.into());
-        let ((d, e), lado, medida) = (self.estilo(Letrero::Titulo), self.lado_titulo(), self.tamano());
-        let p = self.pincel.get_or_insert_with(Pincel::nuevo).titulo(d.clave, a, b, &e, lado, medida);
+        let ((d, e), sitio, medida) = (self.estilo(Letrero::Titulo), self.sitio_titulo(), self.tamano());
+        let p = self.pincel.get_or_insert_with(Pincel::nuevo).titulo(d.clave, a, b, &e, &sitio, medida);
         self.imagen(Letrero::Titulo, p);
     }
 
@@ -253,9 +264,14 @@ impl Estudio {
         self.pintar_pagina();
     }
 
+    /// Renglones por segundo con que se leen los pasajes largos.
+    pub fn rapidez(&self) -> f64 {
+        self.cfg.otro("credits_speed").as_f64().filter(|v| (0.1..=10.).contains(v)).unwrap_or(0.7)
+    }
+
     fn pintar_pagina(&mut self) {
         let ((d, e), medida) = (self.estilo(Letrero::Biblia), self.tamano());
-        let rapidez = self.cfg.otro("credits_speed").as_f64().filter(|v| (0.1..=10.).contains(v)).unwrap_or(0.7);
+        let rapidez = self.rapidez();
         let Some(p) = &mut self.paginas else { return };
         let pincel = self.pincel.get_or_insert_with(Pincel::nuevo);
         let (texto, cita) = &p.lista[p.i];

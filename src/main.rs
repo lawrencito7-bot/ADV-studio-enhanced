@@ -8,6 +8,7 @@ mod biblia;
 mod campo;
 mod citas;
 mod config;
+mod equipo;
 mod estudio;
 mod ffi;
 mod iconos;

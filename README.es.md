@@ -32,7 +32,7 @@ Un voluntario tiene que poder manejar la transmisión del domingo sin estudiar a
 **Biblia y textos**
 - Cargas tu propia Biblia y muestras versículos con tres diseños que puedes cambiar. Los pasajes largos pasan de página solos.
 - Escucha la predicación y sugiere el versículo que se está citando. Funciona en tu computadora, sin internet.
-- Títulos, subtítulos `.srt` y subtítulos en vivo.
+- Títulos, también sobre la imagen de tu iglesia, subtítulos `.srt` y subtítulos en vivo.
 
 ![Pantalla de Biblia con un versículo al aire](docs/img/biblia.jpg)
 

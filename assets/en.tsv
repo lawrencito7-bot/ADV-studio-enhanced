@@ -471,7 +471,25 @@ Se perdió la conexión con el servidor.	The connection to the server was lost.
 No queda espacio en el disco.	The disk is full.
 El codificador falló. Prueba sin la tarjeta gráfica en Ajustes.	The encoder failed. Try without the graphics card in Settings.
 La transmisión está al aire	The stream is on air
-Conectando	Connecting
 Juan 3:16	John 3:16
 rtmp://servidor/app	rtmp://server/app
 Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito.	For God so loved the world, that he gave his only begotten Son.
+Tu imagen	Your image
+Hacia el centro	Toward the center
+Hacia arriba	Upward
+Elegir imagen	Choose image
+PNG o JPG. Mejor con fondo transparente.	PNG or JPG. Transparent background works best.
+Esa imagen no se puede abrir. Usa un PNG o un JPG.	That image cannot be opened. Use a PNG or a JPG.
+CPU {} %, ADV Studio {} %	CPU {}%, ADV Studio {}%
+RAM {} %, ADV Studio {} MB	RAM {}%, ADV Studio {} MB
+Mejor imagen	Best picture
+Trabaja menos	Less work
+Lo mínimo	Minimum
+Esfuerzo del procesador	Processor effort
+Calidad del sonido (kbps)	Sound quality (kbps)
+Pasajes largos: renglones por segundo	Long passages: lines per second
+Negrita	Bold
+Cursiva	Italic
+Copiar	Copy
+Transcripción copiada	Transcript copied
+Buscar al abrir	Check on startup

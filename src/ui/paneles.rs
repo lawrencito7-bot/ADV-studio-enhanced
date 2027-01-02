@@ -145,7 +145,12 @@ impl Ventana {
                 ),
         )
         .when(!v.frases.is_empty(), |d| {
-            d.child(div().flex().flex_none().gap(px(6.)).children(
+            let copiar = boton("copiar-voz", Tono::Vidrio).h(px(28.)).child(t("Copiar")).on_click(cx.listener(|v, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(v.e.voz.texto()));
+                v.e.avisar(t("Transcripción copiada"), false);
+                cx.notify();
+            }));
+            d.child(div().flex().flex_none().gap(px(6.)).child(copiar).children(
                 [("transcripcion.txt", "Guardar texto"), ("transcripcion.srt", "Guardar .srt")].map(|(n, x)| {
                     boton(n, Tono::Vidrio).flex_1().h(px(28.)).child(t(x)).on_click(
                         cx.listener(move |v, _, _, cx| v.guardar_como(n, cx, |v, r, cx| v.hacer(cx, |e| e.guardar_transcripcion(&r)))),

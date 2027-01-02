@@ -25,6 +25,12 @@ Para transmitir a YouTube y a Facebook al mismo tiempo, activa **Transmitir a do
 
 Los ocho círculos muestran algo encima de cualquier escena, por ejemplo el logo. El primer clic pide qué mostrar; después, cada clic lo muestra o lo quita. Con el botón derecho cambias su lugar, tamaño y entrada. Los overlays 6, 7 y 8 los usa el programa para la Biblia, los subtítulos y los títulos.
 
+## Títulos
+
+Escribe el nombre y el cargo en la pestaña **Títulos** y haz clic en **Mostrar título**. El engrane cambia el diseño.
+
+Para usar un diseño de tu iglesia, por ejemplo hecho en Canva, elige **Tu imagen**. Si la imagen tiene la forma de la pantalla (16:9) la cubre entera; si es una placa, se acomoda al tamaño del nombre. **Hacia el centro** y **Hacia arriba** mueven el título.
+
 ## Biblia
 
 En la pantalla **Biblia**, usa **Cargar Biblia** con uno de estos archivos:

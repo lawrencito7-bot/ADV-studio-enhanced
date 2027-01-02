@@ -32,7 +32,7 @@ A volunteer should be able to run the Sunday stream without learning a broadcast
 **Bible and text**
 - Load your own Bible and put verses on air in three designs you can restyle. Long passages turn their own pages.
 - Speech recognition listens to the sermon and suggests the verse being quoted. It runs on your computer and works offline (Spanish for now).
-- Titles, `.srt` subtitles and live captions.
+- Titles, on your own artwork if you have it, `.srt` subtitles and live captions.
 
 ![Bible screen with a verse on air](docs/img/bible.jpg)
 

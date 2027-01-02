@@ -14,6 +14,7 @@ use crate::atajos;
 use crate::audio::db_a_pos;
 use crate::campo::{self, Campo};
 use crate::config::Guardado;
+use crate::equipo::{Equipo, Uso};
 use crate::estudio::{Estudio, Letrero, reloj, tipo};
 use crate::iconos::{Iconos, icono};
 use crate::idioma::t;
@@ -189,7 +190,7 @@ fn redondo(id: impl Into<ElementId>, i: &'static str, nota: &'static str) -> Sta
 }
 
 /// El letrero que aparece al dejar el mouse sobre un botón.
-struct Nota(&'static str);
+struct Nota(SharedString);
 
 impl Render for Nota {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -203,12 +204,13 @@ impl Render for Nota {
             .text_color(blanco(0.95))
             .text_size(px(12.))
             .font_family(LETRA)
-            .child(self.0)
+            .child(self.0.clone())
     }
 }
 
-fn con_nota(x: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView {
-    move |_, cx| cx.new(|_| Nota(x)).into()
+fn con_nota(x: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    let x = x.into();
+    move |_, cx| cx.new(|_| Nota(x.clone())).into()
 }
 
 fn titulo(t: impl Into<SharedString>) -> Div {
@@ -267,6 +269,8 @@ pub struct Ventana {
     pasaje: Option<crate::biblia::Pasaje>,
     /// Hasta dónde están corridas las listas de libros y de versículos.
     rollos: (ScrollHandle, ScrollHandle),
+    equipo: Equipo,
+    uso: Option<Uso>,
     segundo: u64,
     /// Sección abierta de los ajustes.
     ajuste: usize,
@@ -349,6 +353,8 @@ impl Ventana {
             capitulo: 1,
             pasaje: None,
             rollos: Default::default(),
+            equipo: Equipo::default(),
+            uso: None,
             segundo: 0,
             ajuste: 0,
             pestana: Pestana::Lugar,
@@ -379,7 +385,7 @@ impl Ventana {
         }
         v.sincronizar();
         window.focus(&v.foco, cx);
-        if guarda {
+        if guarda && v.e.cfg.otro("check_updates") != false {
             v.buscar_version(false, cx);
         }
         cx.spawn(async move |this, cx| {
@@ -412,6 +418,9 @@ impl Ventana {
         // Una vez por segundo para los relojes y los cuadros por segundo.
         let segundo = chrono::Local::now().timestamp() as u64;
         let nuevo = std::mem::replace(&mut self.segundo, segundo) != segundo;
+        if nuevo {
+            self.uso = self.equipo.medir();
+        }
         let al_aire = self.e.grabando().is_some() || self.e.transmitiendo().is_some();
         if al_aire != self.al_aire {
             self.al_aire = al_aire;
@@ -760,7 +769,15 @@ impl Ventana {
                     x
                 };
             }
+            for (n, v) in self.uso.iter().flat_map(|u| [("CPU", u.cpu), ("RAM", u.memoria)]).filter(|u| u.1 > 92.) {
+                (x, mal) = (format!("{x}   {n} {v:.0} %"), true);
+            }
             (x, mal)
+        });
+        let uso = self.uso.map(|u| {
+            tf!("CPU {} %, ADV Studio {} %", u.cpu.round(), u.cpu_programa.round())
+                + "\n"
+                + &tf!("RAM {} %, ADV Studio {} MB", u.memoria.round(), u.mb_programa.round())
         });
         let clips = self.e.clips_listos().then(|| self.e.clip_segundos());
         let max = if window.is_maximized() { t("Restaurar") } else { t("Maximizar") };
@@ -784,7 +801,10 @@ impl Ventana {
                     .children(estado.into_iter().map(|t| div().flex_none().font_weight(FontWeight::SEMIBOLD).child(t)))
                     .child(div().min_w_0().truncate().text_color(if problema { rojo() } else { gris() }).child(texto)),
             )
-            .children(datos.map(|(d, mal)| div().flex_none().text_size(px(12.)).text_color(if mal { rojo() } else { gris() }).child(d)))
+            .children(datos.map(|(d, mal)| {
+                let d = div().id("marcha").flex_none().text_size(px(12.)).text_color(if mal { rojo() } else { gris() }).child(d);
+                d.when_some(uso, |d, u| d.tooltip(con_nota(u)))
+            }))
             .child(self.selector(cx))
             .child(redondo("multiview", "cuadricula", "Multiview").on_click(cx.listener(|v, _, _, cx| v.abrir_multiview(cx))))
             .child(redondo("ajustes", "ajustes", t("Ajustes")).on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Ajustes, cx))))

@@ -27,6 +27,12 @@ To stream to YouTube and Facebook at the same time, turn on **Stream to two plac
 
 The eight circles show something on top of any scene, such as a logo. The first click asks what to show; after that, each click shows or hides it. Right-click to change its place, size and entrance. The app uses overlays 6, 7 and 8 for the Bible, subtitles and titles.
 
+## Titles
+
+Type the name and role in the **Titles** tab and click **Show title**. The gear changes the design.
+
+To use your own artwork, made in Canva for example, choose **Your image**. An image shaped like the screen (16:9) covers all of it; a plate is fitted to the name. **Toward the center** and **Upward** move the title.
+
 ## Bible
 
 On the **Bible** screen, use **Load Bible** with one of these files:

@@ -289,7 +289,14 @@ impl Ventana {
                     )
                     .child(paso("letra-menos", "−", tam.saturating_sub(4), cx))
                     .child(format!("{tam}"))
-                    .child(paso("letra-mas", "+", tam + 4, cx));
+                    .child(paso("letra-mas", "+", tam + 4, cx))
+                    .children([(1, t("Negrita")), (2, t("Cursiva"))].map(|(bit, x)| {
+                        let puestas = v["flags"].as_u64().unwrap_or_default();
+                        let (n, v) = (n.clone(), con("flags", (puestas ^ bit).into()));
+                        opcion(SharedString::from(format!("{x}-{n}")), x, puestas & bit != 0)
+                            .h(px(28.))
+                            .on_click(cx.listener(move |w, _, _, cx| w.cambiar_opcion(&n, v.clone(), true, cx)))
+                    }));
                 let familias = abierta.then(|| {
                     div().id("familias").max_h(px(150.)).overflow_y_scroll().child(fila().gap_1().children(
                         self.letras.iter().enumerate().map(|(i, f)| {

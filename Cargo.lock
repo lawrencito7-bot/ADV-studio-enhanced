@@ -111,6 +111,7 @@ dependencies = [
  "cosmic-text",
  "gpui",
  "gpui_platform",
+ "image",
  "jpeg-encoder",
  "libloading",
  "qrcode",

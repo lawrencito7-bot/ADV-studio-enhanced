@@ -6,6 +6,8 @@ use super::*;
 use crate::actualizar;
 use crate::config::Config;
 use crate::idioma;
+use serde_json::json;
+use std::path::Path;
 
 pub(super) const SECCIONES: [(&str, &str); 9] = [
     ("Imagen y calidad", "pantalla"),
@@ -119,6 +121,19 @@ impl Ventana {
                             .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.gpu = true))),
                     ),
             )
+            .when(!c.gpu, |d| {
+                let ahora = c.otro("x264_preset").as_str().unwrap_or("veryfast").to_string();
+                let modos = [("veryfast", t("Mejor imagen")), ("superfast", t("Trabaja menos")), ("ultrafast", t("Lo mínimo"))];
+                d.child(rotulo(t("Esfuerzo del procesador"))).child(fila().children(modos.map(|(k, n)| {
+                    opcion(k, n, ahora == k)
+                        .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.poner_otro("x264_preset", k.into()))))
+                })))
+            })
+            .child(rotulo(t("Calidad del sonido (kbps)")))
+            .child(fila().children([128, 160, 192, 256, 320].map(|k| {
+                opcion(("audio-kbps", k as usize), format!("{k}"), c.audio_kbps == k)
+                    .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.audio_kbps = k)))
+            })))
     }
 
     fn aj_transmision(&self, cx: &mut Cx) -> Div {
@@ -426,6 +441,7 @@ impl Ventana {
             Version::Bajando(n) => Some(tf!("Descargando {} %", n.load(std::sync::atomic::Ordering::Relaxed))),
         };
         let nueva = matches!(self.version, Version::Nueva(_));
+        let sola = self.e.cfg.otro("check_updates") != false;
         div()
             .flex()
             .flex_col()
@@ -447,6 +463,10 @@ impl Ventana {
                         boton("buscar-version", Tono::Vidrio)
                             .child(t("Buscar actualizaciones"))
                             .on_click(cx.listener(|v, _, _, cx| v.buscar_version(true, cx))),
+                    )
+                    .child(
+                        opcion("buscar-sola", t("Buscar al abrir"), sola)
+                            .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.poner_otro("check_updates", (!sola).into())))),
                     )
                     .when(nueva, |d| {
                         d.child(
@@ -546,8 +566,25 @@ impl Ventana {
         self.campos.color.update(cx, |x, cx| x.poner(c, cx));
     }
 
+    fn mover_titulo(&mut self, que: &str, valor: serde_json::Value, cx: &mut Cx) {
+        self.hacer(cx, |e| e.mover_titulo(que, valor));
+        self.refrescar_muestra(Letrero::Titulo);
+    }
+
+    fn elegir_fondo(&mut self, cx: &mut Cx) {
+        self.elegir_archivo(false, cx, |v, r, cx| {
+            if image::open(&r).is_ok() {
+                v.mover_titulo("plate", r.to_string_lossy().into(), cx);
+            } else {
+                v.e.avisar(t("Esa imagen no se puede abrir. Usa un PNG o un JPG."), true);
+                cx.notify();
+            }
+        });
+    }
+
     pub(super) fn hoja_estilo(&self, l: Letrero, cx: &mut Cx) -> Div {
         let (d, e) = self.e.estilo(l);
+        let clave = d.clave;
         let (w, h) = self.e.lienzo();
         let color = [&e.texto, &e.caja, &e.acento][self.color].clone();
         let muestra = div()
@@ -573,16 +610,42 @@ impl Ventana {
                 opcion(x.clave, t(x.nombre), x.clave == d.clave).on_click(cx.listener(move |v, _, _, cx| {
                     v.hacer(cx, |e| e.elegir_diseno(l, x.clave));
                     v.refrescar_muestra(l);
+                    if x.clave == "imagen" && v.e.sitio_titulo().fondo.is_empty() {
+                        v.elegir_fondo(cx);
+                    }
                 }))
             })))
             .when(l == Letrero::Titulo, |d| {
-                let lado = self.e.lado_titulo();
-                d.child(fila().children([(-1, "Izquierda"), (0, "Centro"), (1, "Derecha")].map(|(n, x)| {
+                let s = self.e.sitio_titulo();
+                let lado = s.lado;
+                let barra = |nombre: &'static str, k: &'static str, parte: f32, cx: &mut Cx| {
+                    let d = div().flex().items_center().gap_3().max_w(px(420.)).child(rotulo(nombre).w(px(104.)));
+                    d.child(self.deslizador(k, parte, cx, move |v, p, cx| v.mover_titulo(k, json!(p), cx)))
+                };
+                let (adentro, arriba) = (barra(t("Hacia el centro"), "in", s.adentro, cx), barra(t("Hacia arriba"), "up", s.arriba, cx));
+                let archivo = Path::new(&s.fondo).file_name().map(|n| n.to_string_lossy().into_owned());
+                d.when(clave == "imagen", |d| {
+                    d.child(
+                        fila()
+                            .child(
+                                boton("fondo-propio", Tono::Vidrio)
+                                    .child(t("Elegir imagen"))
+                                    .on_click(cx.listener(|v, _, _, cx| v.elegir_fondo(cx))),
+                            )
+                            .child(
+                                div()
+                                    .text_color(gris())
+                                    .child(archivo.unwrap_or_else(|| t("PNG o JPG. Mejor con fondo transparente.").into())),
+                            ),
+                    )
+                })
+                .child(fila().children([(-1, "Izquierda"), (0, "Centro"), (1, "Derecha")].map(|(n, x)| {
                     opcion(x, t(x), lado == n).on_click(cx.listener(move |v, _, _, cx| {
-                        v.hacer(cx, |e| e.poner_lado_titulo(n));
-                        v.refrescar_muestra(l);
+                        v.mover_titulo("side", n.into(), cx);
                     }))
                 })))
+                .when(lado != 0, |d| d.child(adentro))
+                .child(arriba)
             })
             .child(
                 fila()
@@ -634,18 +697,31 @@ impl Ventana {
                         },
                     ))),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .max_w(px(420.))
-                    .child(rotulo(t("Fondo")))
-                    .child(self.deslizador("opacidad", e.opacidad as f32 / 100., cx, move |v, p, cx| {
-                        v.cambiar_estilo(l, cx, |e| e.opacidad = (p * 100.) as u32)
+            .when(clave != "imagen", |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .max_w(px(420.))
+                        .child(rotulo(t("Fondo")))
+                        .child(self.deslizador("opacidad", e.opacidad as f32 / 100., cx, move |v, p, cx| {
+                            v.cambiar_estilo(l, cx, |e| e.opacidad = (p * 100.) as u32)
+                        }))
+                        .child(format!("{} %", e.opacidad)),
+                )
+            })
+            .when(l == Letrero::Biblia, |d| {
+                let r = self.e.rapidez();
+                let paso = |id: &'static str, x: &'static str, k: f64, cx: &mut Cx| {
+                    boton(id, Tono::Vidrio).size(px(28.)).px_0().child(x).on_click(cx.listener(move |v, _, _, cx| {
+                        let n = ((v.e.rapidez() + k) * 10.).round().clamp(2., 20.) / 10.;
+                        cambiar(v, cx, &|c| c.poner_otro("credits_speed", n.into()));
                     }))
-                    .child(format!("{} %", e.opacidad)),
-            )
+                };
+                let (menos, mas) = (paso("leer-menos", "−", -0.1, cx), paso("leer-mas", "+", 0.1, cx));
+                d.child(fila().child(rotulo(t("Pasajes largos: renglones por segundo"))).child(menos).child(format!("{r:.1}")).child(mas))
+            })
             .child(fila().child(boton("estilo-base", Tono::Vidrio).child(t("Volver al original")).on_click(cx.listener(
                 move |v, _, _, cx| {
                     v.hacer(cx, |e| e.estilo_original(l));

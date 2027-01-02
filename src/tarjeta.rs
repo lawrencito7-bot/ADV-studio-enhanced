@@ -3,8 +3,9 @@
 
 use crate::propiedades::color_de_hex;
 use cosmic_text::{Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Weight};
+use image::RgbaImage;
 use serde_json::{Value, json};
-use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Rect, Transform};
+use tiny_skia::{ColorU8, FillRule, Paint, PathBuilder, Pixmap, PixmapPaint, PremultipliedColorU8, Rect, Transform};
 
 /// Cómo se ve un diseño. El usuario puede cambiar todo.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +18,18 @@ pub struct Estilo {
     pub acento: String,
     /// De la caja, en %.
     pub opacidad: u32,
+}
+
+/// Dónde va un título en la pantalla.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Sitio {
+    /// -1 izquierda, 0 centro, 1 derecha.
+    pub lado: i32,
+    /// Cuánto se mete hacia el centro y cuánto sube, de 0 a 1.
+    pub adentro: f32,
+    pub arriba: f32,
+    /// La imagen del diseño «Tu imagen».
+    pub fondo: String,
 }
 
 /// Clave guardada, nombre en pantalla y estilo de fábrica.
@@ -32,10 +45,12 @@ pub const VERSICULOS: [Diseno; 3] = [
     Diseno { clave: "completa", nombre: "Pantalla completa", base: ("Georgia", 76, "#ffffff", "#080a10", "#e8b04a", 84) },
 ];
 
-pub const TITULOS: [Diseno; 3] = [
+pub const TITULOS: [Diseno; 4] = [
     Diseno { clave: "barra", nombre: "Barra", base: ("Segoe UI", 62, "#ffffff", "#0c0e14", "#e8b04a", 90) },
     Diseno { clave: "etiqueta", nombre: "Etiqueta", base: ("Segoe UI", 54, "#17130a", "#0c0e14", "#f4f4f5", 92) },
     Diseno { clave: "linea", nombre: "Línea", base: ("Georgia", 64, "#ffffff", "#000000", "#e8b04a", 70) },
+    // Sin imagen elegida se ve como la barra.
+    Diseno { clave: "imagen", nombre: "Tu imagen", base: ("Segoe UI", 54, "#ffffff", "#0c0e14", "#ffffff", 90) },
 ];
 
 pub fn diseno(lista: &'static [Diseno], clave: &str) -> &'static Diseno {
@@ -79,6 +94,8 @@ const RENGLON: f32 = 1.28;
 pub struct Pincel {
     letras: FontSystem,
     cache: SwashCache,
+    /// La última imagen de fondo, ya abierta.
+    fondo: Option<(String, RgbaImage)>,
 }
 
 /// Un texto ya medido.
@@ -124,10 +141,20 @@ fn caja(p: &mut Pixmap, k: f32, (x, y, w, h): (f32, f32, f32, f32), radio: f32, 
     }
 }
 
+/// Dibuja una imagen encima, achicada con cuidado para que no se vea dentada.
+fn pegar(p: &mut Pixmap, f: &RgbaImage, (w, h): (u32, u32), (x, y): (i32, i32)) {
+    let chica = image::imageops::resize(f, w, h, image::imageops::FilterType::Triangle);
+    let Some(mut m) = Pixmap::new(w, h) else { return };
+    for (d, c) in m.pixels_mut().iter_mut().zip(chica.pixels()) {
+        *d = ColorU8::from_rgba(c[0], c[1], c[2], c[3]).premultiply();
+    }
+    p.draw_pixmap(x, y, m.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+}
+
 impl Pincel {
     /// Lee las letras instaladas: tarda un momento, así que se crea una sola vez.
     pub fn nuevo() -> Self {
-        Self { letras: FontSystem::new(), cache: SwashCache::new() }
+        Self { letras: FontSystem::new(), cache: SwashCache::new(), fondo: None }
     }
 
     /// Las familias instaladas, sin repetir.
@@ -265,8 +292,17 @@ impl Pincel {
         Some(p)
     }
 
-    /// Nombre y cargo. `lado`: -1 izquierda, 0 centro, 1 derecha.
-    pub fn titulo(&mut self, clave: &str, nombre: &str, cargo: &str, e: &Estilo, lado: i32, (w, h): (u32, u32)) -> Option<Pixmap> {
+    /// Abre la imagen de fondo, una sola vez. `None` si no hay o no se puede leer.
+    fn fondo(&mut self, ruta: &str) -> Option<&RgbaImage> {
+        if self.fondo.as_ref().is_none_or(|f| f.0 != ruta) {
+            self.fondo = image::open(ruta).ok().map(|i| (ruta.to_string(), i.into_rgba8()));
+        }
+        self.fondo.as_ref().map(|f| &f.1)
+    }
+
+    /// Nombre y cargo.
+    pub fn titulo(&mut self, clave: &str, nombre: &str, cargo: &str, e: &Estilo, s: &Sitio, (w, h): (u32, u32)) -> Option<Pixmap> {
+        let lado = s.lado;
         let (mut p, k) = (Pixmap::new(w, h)?, w as f32 / 1920.);
         let (mut px, chico) = (e.tam as f32, (e.tam as f32 * 0.62).max(20.));
         let mut a = self.medir(nombre, &e.letra, px, 700, 3000., Align::Left);
@@ -277,16 +313,38 @@ impl Pincel {
         let mut b = self.medir(cargo, "Segoe UI", chico, 500, 1480., Align::Left);
         let hay = !cargo.is_empty();
         let (ab, hb) = if hay { (b.ancho, b.alto) } else { (0., 0.) };
+        let (adentro, sube) = (s.adentro * 1100., s.arriba * 880.);
         let en = |ancho: f32| match lado {
-            -1 => 110.,
+            -1 => (110. + adentro).min(1900. - ancho).max(20.),
             0 => (1920. - ancho) / 2.,
-            _ => 1810. - ancho,
+            _ => (1810. - adentro - ancho).max(20.),
         };
         match clave {
+            "imagen" if self.fondo(&s.fondo).is_some() => {
+                let f = self.fondo(&s.fondo)?;
+                let forma = f.width() as f32 / f.height() as f32;
+                let (an, al) = (a.ancho.max(ab), a.alto + hb);
+                // Una plantilla con la forma de la pantalla la cubre entera; una placa se acomoda al texto.
+                let entera = (forma - w as f32 / h as f32).abs() < 0.03;
+                let alto = if entera { 1920. / forma } else { (al / 0.62).max(an / 0.82 / forma) };
+                let (x, y) = if entera { (0., 0.) } else { (en(alto * forma), (990. - alto - sube).max(20.)) };
+                let medida = (((alto * forma * k).round() as u32).max(1), ((alto * k).round() as u32).max(1));
+                pegar(&mut p, f, medida, ((x * k).round() as i32, (y * k).round() as i32));
+                let (tx, ty) = if entera { (en(an), (990. - al - sube).max(20.)) } else { (x, y + (alto - al) / 2.) };
+                let en_linea = |t: f32| match lado {
+                    _ if !entera => tx + (alto * forma - t) / 2.,
+                    -1 => tx,
+                    0 => tx + (an - t) / 2.,
+                    _ => tx + an - t,
+                };
+                let (xa, xb) = (en_linea(a.ancho), en_linea(ab));
+                self.escribir(&mut p, k, &mut a, xa, ty, &e.texto);
+                self.escribir(&mut p, k, &mut b, xb, ty + a.alto, &e.acento);
+            }
             "etiqueta" => {
                 let (wa, ha) = (a.ancho + 64., a.alto + 22.);
                 let (wb, alto_b) = (ab + 52., if hay { hb + 20. } else { 0. });
-                let (x, y) = (en(wa.max(wb)), 985. - ha - alto_b);
+                let (x, y) = (en(wa.max(wb)), (985. - ha - alto_b - sube).max(20.));
                 caja(&mut p, k, (x, y, wa, ha), 12., &e.acento, 100);
                 self.escribir(&mut p, k, &mut a, x + 32., y + 11., &e.texto);
                 if hay {
@@ -296,7 +354,7 @@ impl Pincel {
             }
             "linea" => {
                 let an = a.ancho.max(ab);
-                let y = 960. - a.alto - hb;
+                let y = (960. - a.alto - hb - sube).max(20.);
                 // Sombra suave de lado a lado para que se lea sobre cualquier video.
                 for i in 0..12 {
                     let alto = 1080. - (y - 110.) - i as f32 * 20.;
@@ -311,7 +369,7 @@ impl Pincel {
             }
             _ => {
                 let (an, al) = (a.ancho.max(ab) + 90., a.alto + hb + 44.);
-                let (x, y) = (en(an), 990. - al);
+                let (x, y) = (en(an), (990. - al - sube).max(20.));
                 caja(&mut p, k, (x, y, an, al), 14., &e.caja, e.opacidad);
                 caja(&mut p, k, (x + 22., y + 24., 7., al - 48.), 3.5, &e.acento, 100);
                 self.escribir(&mut p, k, &mut a, x + 50., y + 20., &e.texto);
@@ -343,11 +401,37 @@ mod tests {
             };
             assert_eq!((arriba, abajo, derecha), esperado, "{}", d.clave);
         }
+        let izquierda = Sitio { lado: -1, ..Default::default() };
         for d in &TITULOS {
-            let m = p.titulo(d.clave, "Ana Pérez", "Pastora", &d.estilo(&Value::Null), -1, (1280, 720)).unwrap();
+            let m = p.titulo(d.clave, "Ana Pérez", "Pastora", &d.estilo(&Value::Null), &izquierda, (1280, 720)).unwrap();
             assert!(m.pixels().iter().any(|x| x.alpha() > 200), "{}", d.clave);
             assert_eq!(m.pixel(1200, 100).unwrap().alpha(), 0, "{}", d.clave);
         }
+    }
+
+    #[test]
+    fn la_imagen_propia_se_acomoda_al_texto_o_cubre_la_pantalla() {
+        let (d, medida) = (&TITULOS[3], (1280, 720));
+        let ruta = |n: &str, w, h| {
+            let r = std::env::temp_dir().join(format!("adv-fondo-{n}-{}.png", std::process::id()));
+            RgbaImage::from_pixel(w, h, image::Rgba([200, 30, 30, 255])).save(&r).unwrap();
+            r.to_string_lossy().into_owned()
+        };
+        let mut p = Pincel::nuevo();
+        let mut pinta = |fondo: &str, lado, arriba| {
+            let s = Sitio { lado, arriba, adentro: 0., fondo: fondo.into() };
+            p.titulo(d.clave, "Ana Pérez", "Pastora", &d.estilo(&Value::Null), &s, medida).unwrap()
+        };
+        let roja = |m: &Pixmap, x, y| m.pixel(x, y).is_some_and(|c| (c.red(), c.green(), c.alpha()) == (200, 30, 255));
+        let (placa, pantalla) = (ruta("placa", 800, 200), ruta("pantalla", 1920, 1080));
+        let m = pinta(&placa, -1, 0.);
+        assert!(roja(&m, 80, 655) && m.pixel(1200, 655).unwrap().alpha() == 0 && m.pixel(80, 100).unwrap().alpha() == 0);
+        let m = pinta(&placa, 1, 1.);
+        assert!(roja(&m, 1200, 60) && m.pixel(80, 655).unwrap().alpha() == 0, "a la derecha y arriba");
+        let m = pinta(&pantalla, 0, 0.);
+        assert!([(2, 2), (1277, 717), (2, 717)].iter().all(|(x, y)| roja(&m, *x, *y)), "la plantilla cubre todo");
+        assert!(m.pixels().iter().any(|c| c.green() > 200), "y el texto va encima");
+        [placa, pantalla].iter().for_each(|r| std::fs::remove_file(r).unwrap());
     }
 
     #[test]
