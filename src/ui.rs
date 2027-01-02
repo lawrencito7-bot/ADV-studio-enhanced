@@ -739,7 +739,8 @@ impl Ventana {
         let (texto, problema) = self.e.mensaje.clone();
         let mut estado = Vec::new();
         estado.extend(graba.map(|d| tf!("Grabando {}", reloj(d))));
-        estado.extend(transmite.map(|d| tf!("EN VIVO {}", reloj(d))));
+        let conectando = self.e.motor.as_ref().is_some_and(crate::motor::Motor::conectando);
+        estado.extend(transmite.map(|d| if conectando { t("Conectando").to_string() } else { tf!("EN VIVO {}", reloj(d)) }));
         let datos = self.e.motor.as_ref().map(|m| {
             let (fps, ms) = m.fps();
             let (mut x, mut mal) = (format!("{fps:.0} FPS   {ms:.0} ms"), false);

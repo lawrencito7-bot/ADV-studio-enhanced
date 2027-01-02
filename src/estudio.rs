@@ -1077,13 +1077,10 @@ impl Estudio {
         m.cfg = ajustes_en_uso(&m.cfg, &self.cfg);
         let destinos = self.cfg.destinos();
         match m.transmitir(&destinos) {
-            Ok(problemas) => {
-                match problemas.first() {
-                    Some(e) => self.avisar(tf!("Transmitiendo a un solo destino. El otro no arrancó: {}", e), true),
-                    None => self.avisar(t("Conectando con el servidor"), false),
-                }
-                self.empezar_momentos(false);
-            }
+            Ok(problemas) => match problemas.first() {
+                Some(e) => self.avisar(tf!("Transmitiendo a un solo destino. El otro no arrancó: {}", e), true),
+                None => self.avisar(t("Conectando con el servidor"), false),
+            },
             Err(e) => self.avisar(e, true),
         }
     }
@@ -1119,6 +1116,10 @@ impl Estudio {
             Some(Aviso::Guardada(r)) => {
                 let extra = if self.guardar_capitulos(&r) { t(" con sus capítulos") } else { "" };
                 self.avisar(tf!("Grabación guardada en {}{}", r.display(), extra), false);
+            }
+            Some(Aviso::AlAire) => {
+                self.empezar_momentos(false);
+                self.avisar(t("La transmisión está al aire"), false);
             }
             Some(Aviso::TransmisionTerminada) => self.avisar(t("Transmisión terminada"), false),
             Some(Aviso::GrabacionCortada(e) | Aviso::TransmisionCortada(e) | Aviso::ClipFallo(e)) => self.avisar(e, true),

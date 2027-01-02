@@ -108,6 +108,7 @@ pub struct SourceAudio {
 }
 
 pub type CuadroFn = unsafe extern "C" fn(param: *mut c_void, cuadro: *mut VideoData);
+pub type SenalFn = unsafe extern "C" fn(param: *mut c_void, datos: *mut CallData);
 pub type RegistroFn = unsafe extern "C" fn(nivel: c_int, formato: *const c_char, valores: *mut c_void, param: *mut c_void);
 pub type CapturaFn = unsafe extern "C" fn(param: *mut c_void, fuente: Obj, audio: *const AudioData, silencio: bool);
 pub type MezclaFn = unsafe extern "C" fn(param: *mut c_void, mezcla: usize, audio: *const AudioData);
@@ -278,8 +279,12 @@ api! {
     obs_output_get_congestion(Obj) -> f32;
     obs_output_reconnecting(Obj) -> bool;
     obs_output_get_proc_handler(Obj) -> Obj;
+    obs_output_get_signal_handler(Obj) -> Obj;
+    signal_handler_connect(Obj, *const c_char, SenalFn, *mut c_void);
+    signal_handler_disconnect(Obj, *const c_char, SenalFn, *mut c_void);
     proc_handler_call(Obj, *const c_char, *mut CallData) -> bool;
     calldata_get_string(*const CallData, *const c_char, *mut *const c_char) -> bool;
+    calldata_get_data(*const CallData, *const c_char, *mut c_void, usize) -> bool;
     calldata_set_data(*mut CallData, *const c_char, *const c_void, usize);
     obs_output_set_reconnect_settings(Obj, c_int, c_int);
     obs_output_set_service(Obj, Obj);

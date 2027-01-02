@@ -283,7 +283,7 @@ No se pudo iniciar el reconocimiento de voz.	Could not start speech recognition.
 No se pudo leer ese preajuste	Could not read that preset
 No se pudo leer {}.	Could not read {}.
 No se pudo transmitir. Revisa el internet, el servidor y la clave	Could not stream. Check the internet, the server and the key
-No se pudo transmitir: {}	Could not stream: {}
+La transmisión se detuvo. {}	The stream stopped. {}
 No se reconoció el formato. Usa un JSON, un TXT o el ZIP Spanish-json.zip de BibleAquifer.	Unknown format. Use a JSON, a TXT or the BibleAquifer Spanish-json.zip.
 No tiene nada que configurar.	Nothing to configure.
 Nombre	Name
@@ -464,3 +464,11 @@ Alabanza	Worship
 Predicación	Sermon
 Anuncios	Announcements
 Bienvenida	Welcome
+La dirección del servidor no es válida.	The server address is not valid.
+No se pudo conectar con el servidor. Revisa el internet y la dirección.	Could not connect to the server. Check your internet and the address.
+El servidor no aceptó la clave. Cópiala otra vez.	The server did not accept the key. Copy it again.
+Se perdió la conexión con el servidor.	The connection to the server was lost.
+No queda espacio en el disco.	The disk is full.
+El codificador falló. Prueba sin la tarjeta gráfica en Ajustes.	The encoder failed. Try without the graphics card in Settings.
+La transmisión está al aire	The stream is on air
+Conectando	Connecting

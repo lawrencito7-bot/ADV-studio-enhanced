@@ -8,10 +8,11 @@ use crate::idioma::t;
 use crate::tf;
 use serde_json::{Value, json};
 use std::collections::HashSet;
-use std::ffi::{CStr, CString, c_char, c_int};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 
 static API: OnceLock<Api> = OnceLock::new();
@@ -148,12 +149,66 @@ pub struct OverlayObs {
     transicion: Obj,
 }
 
+/// Lo que el motor avisa de una salida, desde sus propios hilos. Conectarse a un servidor toma un rato y mientras tanto
+/// la salida no figura como activa: solo estos avisos dicen si arrancó o si terminó.
+struct Senales {
+    empezo: AtomicBool,
+    /// El código de OBS con que terminó (0 es bien), o `SIGUE`.
+    fin: AtomicI32,
+}
+
+const SIGUE: i32 = i32::MAX;
+
+unsafe extern "C" fn al_empezar(p: *mut c_void, _: *mut CallData) {
+    // SAFETY: `p` son las `Senales` de la salida, que se desconectan antes de soltarlas.
+    unsafe { &*p.cast::<Senales>() }.empezo.store(true, Ordering::Release);
+}
+
+unsafe extern "C" fn al_terminar(p: *mut c_void, datos: *mut CallData) {
+    let mut codigo = 0i64;
+    // SAFETY: igual que arriba; `code` es un `long long`.
+    unsafe {
+        if let Some(a) = API.get() {
+            (a.calldata_get_data)(datos, c"code".as_ptr(), (&raw mut codigo).cast(), size_of::<i64>());
+        }
+        (*p.cast::<Senales>()).fin.store(codigo as i32, Ordering::Release);
+    }
+}
+
+/// Por qué terminó una salida, con las palabras de la interfaz. Vacío si el código no dice nada útil.
+fn motivo(codigo: i32) -> &'static str {
+    match codigo {
+        -1 => t("La dirección del servidor no es válida."),
+        -2 => t("No se pudo conectar con el servidor. Revisa el internet y la dirección."),
+        -3 => t("El servidor no aceptó la clave. Cópiala otra vez."),
+        -5 => t("Se perdió la conexión con el servidor."),
+        -7 => t("No queda espacio en el disco."),
+        -8 => t("El codificador falló. Prueba sin la tarjeta gráfica en Ajustes."),
+        _ => "",
+    }
+}
+
 struct Salida {
     obj: Obj,
     servicio: Obj,
     ruta: PathBuf,
     desde: Instant,
+    senales: Box<Senales>,
+    /// Ya se avisó que está al aire.
+    al_aire: bool,
     cerrando: Option<Instant>,
+    /// El motor puede tardar en parar si todavía se estaba conectando: se le pide desde otro hilo.
+    parando: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Salida {
+    fn empezo(&self) -> bool {
+        self.senales.empezo.load(Ordering::Acquire)
+    }
+
+    fn fin(&self) -> Option<i32> {
+        Some(self.senales.fin.load(Ordering::Acquire)).filter(|c| *c != SIGUE)
+    }
 }
 
 /// Lo que pasó con la grabación o la transmisión desde la última vez que se preguntó.
@@ -161,6 +216,8 @@ struct Salida {
 pub enum Aviso {
     Guardada(PathBuf),
     GrabacionCortada(String),
+    /// El primer servidor aceptó la conexión.
+    AlAire,
     TransmisionTerminada,
     TransmisionCortada(String),
     Clip(PathBuf),
@@ -684,11 +741,15 @@ impl Motor {
         let d = Datos::nuevo(a, ajustes);
         unsafe {
             let obj = (a.obs_output_create)(cs(tipo).as_ptr(), cs(nombre).as_ptr(), d.1, null_mut());
-            let s = Salida { obj, servicio, ruta, desde: Instant::now(), cerrando: None };
+            let senales = Box::new(Senales { empezo: false.into(), fin: SIGUE.into() });
+            let s = Salida { obj, servicio, ruta, desde: Instant::now(), senales, al_aire: false, cerrando: None, parando: None };
             if obj.is_null() {
-                self.soltar(&s);
+                self.soltar(s);
                 return Err(tf!("Al motor le falta la salida {}.", tipo));
             }
+            let (oidos, p) = ((a.obs_output_get_signal_handler)(obj), (&raw const *s.senales).cast_mut().cast());
+            (a.signal_handler_connect)(oidos, c"start".as_ptr(), al_empezar, p);
+            (a.signal_handler_connect)(oidos, c"stop".as_ptr(), al_terminar, p);
             (a.obs_output_set_video_encoder)(obj, self.video);
             (a.obs_output_set_audio_encoder)(obj, self.audios[bus], 0);
             if !servicio.is_null() {
@@ -697,15 +758,23 @@ impl Motor {
             }
             if !(a.obs_output_start)(obj) {
                 let e = texto((a.obs_output_get_last_error)(obj));
-                self.soltar(&s);
+                self.soltar(s);
                 return Err(if e.is_empty() { t("El motor no pudo empezar. Revisa los ajustes.").into() } else { e });
             }
             Ok(s)
         }
     }
 
-    fn soltar(&self, s: &Salida) {
+    fn soltar(&self, mut s: Salida) {
+        if let Some(h) = s.parando.take() {
+            let _ = h.join();
+        }
         unsafe {
+            if !s.obj.is_null() {
+                let (oidos, p) = ((self.api.obs_output_get_signal_handler)(s.obj), (&raw const *s.senales).cast_mut().cast());
+                (self.api.signal_handler_disconnect)(oidos, c"start".as_ptr(), al_empezar, p);
+                (self.api.signal_handler_disconnect)(oidos, c"stop".as_ptr(), al_terminar, p);
+            }
             (self.api.obs_output_release)(s.obj);
             (self.api.obs_service_release)(s.servicio);
         }
@@ -868,7 +937,9 @@ impl Motor {
     fn parar(api: &Api, s: &mut Option<Salida>) {
         if let Some(s) = s.as_mut().filter(|s| s.cerrando.is_none()) {
             s.cerrando = Some(Instant::now());
-            unsafe { (api.obs_output_stop)(s.obj) };
+            let (parar, obj) = (api.obs_output_stop, s.obj as usize);
+            // SAFETY: `soltar` espera a este hilo antes de soltar la salida.
+            s.parando = Some(std::thread::spawn(move || unsafe { parar(obj as Obj) }));
         }
     }
 
@@ -889,6 +960,11 @@ impl Motor {
         self.transmisiones.iter().flatten().filter(|g| g.cerrando.is_none()).map(|g| g.desde.elapsed()).max()
     }
 
+    /// Ya se pidió transmitir y ningún servidor contestó todavía.
+    pub fn conectando(&self) -> bool {
+        self.transmitiendo().is_some() && !self.transmisiones.iter().flatten().any(Salida::empezo)
+    }
+
     pub fn cerrando_archivo(&self) -> bool {
         self.grabacion.as_ref().is_some_and(|g| g.cerrando.is_some())
     }
@@ -907,18 +983,21 @@ impl Motor {
         };
         let s = hueco.as_ref()?;
         let vencida = s.cerrando.is_some_and(|t| t.elapsed() > CIERRE);
-        if unsafe { (a.obs_output_active)(s.obj) } && !vencida {
+        let parada = s.parando.as_ref().is_none_or(|h| h.is_finished());
+        if !vencida && (s.fin().is_none() || !parada || unsafe { (a.obs_output_active)(s.obj) }) {
             return None;
         }
         let s = hueco.take()?;
+        let codigo = s.fin().unwrap_or_default();
         let error = unsafe { texto((a.obs_output_get_last_error)(s.obj)) };
         if vencida {
             unsafe { (a.obs_output_force_stop)(s.obj) };
         }
-        self.soltar(&s);
+        let (bien, ruta) = (s.cerrando.is_some() && !vencida && codigo == 0, s.ruta.clone());
+        self.soltar(s);
         self.soltar_codificadores();
-        let bien = s.cerrando.is_some() && !vencida && error.is_empty();
-        Some((s.ruta, if bien { Ok(()) } else { Err(error) }))
+        let error = Some(motivo(codigo)).filter(|m| !m.is_empty()).map_or(error, str::to_string);
+        Some((ruta, if bien { Ok(()) } else { Err(error) }))
     }
 
     /// Se llama varias veces por segundo: nota cuando algo terminó, pedido o no.
@@ -937,6 +1016,14 @@ impl Motor {
         if let Some(a) = self.clip_listo() {
             return Some(a);
         }
+        let antes = self.transmisiones.iter().flatten().any(|s| s.al_aire);
+        let mut nueva = false;
+        for s in self.transmisiones.iter_mut().flatten().filter(|s| !s.al_aire && s.cerrando.is_none() && s.empezo()) {
+            (s.al_aire, s.desde, nueva) = (true, Instant::now(), true);
+        }
+        if nueva && !antes {
+            return Some(Aviso::AlAire);
+        }
         for n in 0..DESTINOS {
             let Some((_, r)) = self.terminada(Cual::Transmision(n)) else { continue };
             let sigue = self.transmisiones.iter().any(Option::is_some);
@@ -947,7 +1034,7 @@ impl Motor {
                 Err(e) if e.is_empty() => {
                     Some(Aviso::TransmisionCortada(t("No se pudo transmitir. Revisa el internet, el servidor y la clave").into()))
                 }
-                Err(e) => Some(Aviso::TransmisionCortada(tf!("No se pudo transmitir: {}", e))),
+                Err(e) => Some(Aviso::TransmisionCortada(tf!("La transmisión se detuvo. {}", e))),
             };
         }
         None

@@ -20,25 +20,33 @@ Un voluntario tiene que poder manejar la transmisión del domingo sin estudiar a
 **Producción**
 - Vista previa y En vivo, escenas con varios inputs que se arrastran y estiran sobre la imagen, cinco transiciones y ocho overlays.
 - Cámaras, capturadoras, pantallas, ventanas, imágenes, videos, textos y fuentes SRT, RTSP, RTMP o HLS, con todos los filtros de OBS.
-- Graba en MP4 y transmite a YouTube, Facebook o cualquier servidor RTMP o SRT.
+- Graba en MP4 y transmite a YouTube, Facebook o cualquier servidor RTMP o SRT, a dos a la vez si quieres.
 - Multiview de hasta 16 cuadros y una salida limpia a pantalla completa para el proyector.
 
 **Momentos**
 - Presionas un botón y los últimos 30 segundos quedan guardados como clip, aunque estés transmitiendo.
 - Los cambios de escena, los versículos y los títulos se anotan solos. Al terminar, los capítulos ya están dentro del MP4 y listos para pegar en YouTube.
 
+![Momentos anotados durante un culto](docs/img/momentos.jpg)
+
 **Biblia y textos**
 - Cargas tu propia Biblia y muestras versículos con tres diseños que puedes cambiar. Los pasajes largos pasan de página solos.
 - Escucha la predicación y sugiere el versículo que se está citando. Funciona en tu computadora, sin internet.
 - Títulos, subtítulos `.srt` y subtítulos en vivo.
+
+![Pantalla de Biblia con un versículo al aire](docs/img/biblia.jpg)
 
 **Audio**
 - Mezclador con faders, Mute, Solo, Mono y tres mezclas: la transmisión puede sonar distinta a la grabación.
 - Reducción de ruido, puerta, compresor, limitador, ecualizador, retraso y música que baja sola cuando alguien habla.
 - Audio por la red (VBAN) y control completo de las consolas Behringer X Air, con un ecualizador que se arrastra.
 
+![Mezclador de audio](docs/img/audio-es.jpg)
+
 **Desde el celular**
 - Escaneas un código para cambiar escenas, mover volúmenes, mostrar versículos, guardar clips y ver lo que sale al aire. Sin instalar nada.
+
+![Control desde el celular](docs/img/celular.jpg)
 
 La interfaz está en español y en inglés.
 
@@ -65,7 +73,7 @@ Para trabajar en la interfaz no hace falta Windows ni cámaras: `cargo run -- --
 
 ## Cómo se prueba
 
-Además de las pruebas del código, cada cambio abre el programa de verdad en Windows. Graba un video y revisa la imagen, el sonido y los capítulos; reproduce una voz que cita un versículo y espera la sugerencia; maneja la ventana como lo haría el celular; e instala el instalador. Está en [`tools/probar_windows.py`](tools/probar_windows.py).
+Además de las pruebas del código, cada cambio abre el programa de verdad en Windows. Graba un video y revisa la imagen, el sonido y los capítulos; reproduce una voz que cita un versículo y espera la sugerencia; transmite a la vez a un servidor RTMP y a uno SRT y mira lo que llega; maneja la ventana como lo haría el celular; e instala el instalador. Está en [`tools/probar_windows.py`](tools/probar_windows.py).
 
 Esas pruebas no cubren lo que necesita el aparato: cámaras físicas, codificar con la tarjeta gráfica y una consola X Air real.
 

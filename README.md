@@ -20,25 +20,33 @@ A volunteer should be able to run the Sunday stream without learning a broadcast
 **Production**
 - Preview and Program, scenes with several inputs, drag and resize on the picture, five transitions and eight overlays.
 - Cameras, capture cards, screens, windows, images, videos, text, and SRT, RTSP, RTMP or HLS sources, with every OBS filter.
-- Record to MP4 and stream to YouTube, Facebook or any RTMP or SRT server.
+- Record to MP4 and stream to YouTube, Facebook or any RTMP or SRT server, two of them at the same time if you want.
 - Multiview with up to 16 tiles, and a clean full-screen output for the projector.
 
 **Moments**
 - Press one button and the last 30 seconds become a clip, even while you stream.
 - Scene changes, verses and titles are noted on their own. When you finish, the chapters are already inside the MP4 and ready to paste into YouTube.
 
+![Moments noted during a service](docs/img/moments.jpg)
+
 **Bible and text**
 - Load your own Bible and put verses on air in three designs you can restyle. Long passages turn their own pages.
 - Speech recognition listens to the sermon and suggests the verse being quoted. It runs on your computer and works offline (Spanish for now).
 - Titles, `.srt` subtitles and live captions.
+
+![Bible screen with a verse on air](docs/img/bible.jpg)
 
 **Audio**
 - Mixer with faders, mute, solo, mono and three mixes, so the stream can sound different from the recording.
 - Noise reduction, gate, compressor, limiter, equalizer, delay, and music that lowers itself when someone talks.
 - Audio over the network (VBAN), and full control of Behringer X Air mixers, with a draggable equalizer.
 
+![Audio mixer](docs/img/audio.jpg)
+
 **From your phone**
 - Scan a QR code to switch scenes, move faders, show verses, save clips and watch what's on air. No app to install.
+
+![Phone remote](docs/img/phone.jpg)
 
 English and Spanish interface.
 
@@ -65,7 +73,7 @@ To work on the interface you don't need Windows or cameras: `cargo run -- --mues
 
 ## How it is tested
 
-Besides the unit tests, every commit starts the real program on Windows. It records a video and checks the pixels, the sound and the chapters; plays a voice quoting a verse and waits for the suggestion; drives the window from the phone API; installs the installer. See [`tools/probar_windows.py`](tools/probar_windows.py).
+Besides the unit tests, every commit starts the real program on Windows. It records a video and checks the pixels, the sound and the chapters; plays a voice quoting a verse and waits for the suggestion; streams to an RTMP and an SRT server at once and looks at what arrives; drives the window from the phone API; installs the installer. See [`tools/probar_windows.py`](tools/probar_windows.py).
 
 Not covered by those tests, because they need the hardware: physical cameras, graphics-card encoders, and a real X Air mixer.
 
