@@ -85,10 +85,11 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
       - name: Fotos para la documentación
-        if: contains(github.event.head_commit.message, '[fotos]')
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[fotos]') }}
         run: |
           pip install numpy
           python tools/fotos.py dist/ADV-Studio-Rust resultados
+          python tools/fotos.py dist/ADV-Studio-Rust resultados --english
         env:
           PYTHONIOENCODING: utf-8
       - name: Subir los resultados

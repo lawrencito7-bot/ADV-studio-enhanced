@@ -275,7 +275,7 @@ api! {
     obs_output_get_frames_dropped(Obj) -> c_int;
     obs_output_get_total_frames(Obj) -> c_int;
     obs_output_get_total_bytes(Obj) -> u64;
-    obs_output_get_congestion(Obj) -> f64;
+    obs_output_get_congestion(Obj) -> f32;
     obs_output_reconnecting(Obj) -> bool;
     obs_output_get_proc_handler(Obj) -> Obj;
     proc_handler_call(Obj, *const c_char, *mut CallData) -> bool;

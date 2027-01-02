@@ -80,6 +80,7 @@ En Ajustes, **Pantallas**, abre la **Salida limpia** en el monitor del proyector
 | Ctrl + B | Biblia |
 | Ctrl + U | Subtítulos |
 | Ctrl + M | Multiview |
+| F1, F2, F3 | Biblia, Producción, Audio |
 | Ctrl + 1 a 8 | Overlays |
 | 1 a 9 | Elegir un input de la escena |
 

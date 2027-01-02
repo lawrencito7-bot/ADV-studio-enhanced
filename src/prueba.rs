@@ -29,6 +29,14 @@ fn empezar(carpeta: &Path) -> Result<Estudio, String> {
 }
 
 /// Deja pasar el tiempo atendiendo todo, como hace la ventana. Falla si aparece un problema.
+/// Corre una prueba con el motor encendido y lo apaga siempre, también si falló.
+fn con_motor(carpeta: &Path, f: impl FnOnce(&mut Estudio) -> Result<String, String>) -> Result<String, String> {
+    let mut e = empezar(carpeta)?;
+    let r = f(&mut e);
+    e.apagar();
+    r
+}
+
 fn esperar(e: &mut Estudio, s: f32) -> Result<(), String> {
     let fin = Instant::now() + Duration::from_secs_f32(s);
     while Instant::now() < fin {
@@ -42,11 +50,10 @@ fn esperar(e: &mut Estudio, s: f32) -> Result<(), String> {
 }
 
 /// Graba unos segundos con un fundido, un overlay, un filtro, audio por la red, un clip y un título.
-pub fn grabar(carpeta: &Path) -> Result<String, String> {
-    let mut e = empezar(carpeta)?;
+fn grabar(e: &mut Estudio) -> Result<String, String> {
     let (version, faltan) = e.motor.as_ref().map(|m| (m.version.clone(), m.sin_cargar.join(", "))).unwrap_or_default();
     let aparatos: Vec<_> = estudio::TIPOS.iter().flat_map(|t| e.aparatos(t)).map(|a| a.nombre).collect();
-    colores(&mut e);
+    colores(e);
     let wifi =
         tipo("wifi").and_then(|t| e.agregar(t, "Consola", estudio::ajustes_de(t, "6980"))).ok_or("no se pudo abrir el audio por WiFi")?;
     let naranja = e.entradas[1].uid;
@@ -57,23 +64,22 @@ pub fn grabar(carpeta: &Path) -> Result<String, String> {
     e.poner_propiedad(Objetivo::Filtro(naranja, n), &json!({"gamma": 0.0}));
     e.alternar_efecto(wifi, "limiter");
     e.poner_efecto(wifi, "eq", "low", 2.0);
-    esperar(&mut e, 1.0)?;
+    esperar(e, 1.0)?;
     e.grabar_o_parar();
-    esperar(&mut e, 2.0)?;
+    esperar(e, 2.0)?;
     e.pasar("fade");
-    esperar(&mut e, 1.5)?;
+    esperar(e, 1.5)?;
     e.alternar_overlay(1);
     e.mostrar_titulo("ADV Studio", "Prueba");
-    esperar(&mut e, 1.5)?;
+    esperar(e, 1.5)?;
     let nivel = e.entrada(wifi).map_or(-100., |e| e.nivel);
     e.marcar("Testimonio");
     e.guardar_clip();
-    esperar(&mut e, 3.0)?;
+    esperar(e, 3.0)?;
     let clip = e.momentos.lista.iter().any(|m| m.clase == crate::momentos::Clase::Clip);
     e.grabar_o_parar();
-    esperar(&mut e, 2.0)?;
+    esperar(e, 2.0)?;
     let fin = e.mensaje.0.clone();
-    e.apagar();
     Ok(format!(
         "OBS {version}\nAparatos: {}\nMódulos sin cargar: {faltan}\nFiltros: {} de video, {} de audio; opciones del de color: {}\nNivel del audio por WiFi: {nivel:.0} dB\nClip: {clip}\n{fin}",
         aparatos.join(", "),
@@ -84,33 +90,30 @@ pub fn grabar(carpeta: &Path) -> Result<String, String> {
 }
 
 /// Transmite a la vez por RTMP y por SRT a un servidor de la propia PC.
-pub fn transmitir(carpeta: &Path) -> Result<String, String> {
-    let mut e = empezar(carpeta)?;
-    colores(&mut e);
+fn transmitir(e: &mut Estudio) -> Result<String, String> {
+    colores(e);
     (e.cfg.servidor, e.cfg.clave) = ("rtmp://127.0.0.1:1935/live".into(), "uno".into());
     e.cfg.poner_otro("stream2_on", true.into());
     e.cfg.poner_otro("stream2_url", "srt://127.0.0.1:8890?streamid=publish:dos".into());
-    esperar(&mut e, 1.0)?;
+    esperar(e, 1.0)?;
     e.transmitir();
-    esperar(&mut e, 15.0)?;
+    esperar(e, 15.0)?;
     let (al_aire, salud) = (e.transmitiendo(), e.motor.as_ref().and_then(Motor::salud));
     e.parar_transmision();
-    esperar(&mut e, 4.0)?;
+    esperar(e, 4.0)?;
     let fin = e.mensaje.0.clone();
-    e.apagar();
     Ok(format!("Al aire: {al_aire:?}\nCuadros, perdidos, congestión, reconectando: {salud:?}\n{fin}"))
 }
 
 /// Escucha un audio con alguien citando un versículo y espera que lo sugiera. Descarga el modelo de verdad.
-pub fn voz(audio: &Path) -> Result<String, String> {
-    let mut e = empezar(&std::env::temp_dir())?;
+fn voz(e: &mut Estudio, audio: &Path) -> Result<String, String> {
     e.biblia = Some(Biblia::de_texto("Juan 3:16 Porque de tal manera\nJuan 3:17 Porque no envió\nSalmos 23:1 Jehová es mi pastor\n"));
     let t = tipo("video").ok_or("sin video")?;
     e.cfg.poner_otro("voice_input", json!("in:Predicación"));
     if !crate::voz::modelo_listo(&e.modelo_voz()) {
         e.bajar_modelo();
         while e.bajando.is_some() {
-            esperar(&mut e, 0.5)?;
+            esperar(e, 0.5)?;
         }
     }
     e.agregar(t, "Predicación", estudio::ajustes_de(t, &audio.to_string_lossy())).ok_or("no se pudo abrir el audio")?;
@@ -118,14 +121,14 @@ pub fn voz(audio: &Path) -> Result<String, String> {
     e.oir();
     let fin = Instant::now() + Duration::from_secs(90);
     while e.voz.cargando && Instant::now() < fin {
-        esperar(&mut e, 0.2)?;
+        esperar(e, 0.2)?;
     }
     let listo = format!("Reconocedor listo: {}", !e.voz.cargando);
     e.video_reiniciar(); // desde el principio, ahora que ya escucha
     let fin = Instant::now() + Duration::from_secs(40);
     let (mut subtitulos, mut nivel, mut parcial) = (false, 0f32, String::new());
     while e.voz.sugerencias.citas.is_empty() && Instant::now() < fin {
-        esperar(&mut e, 0.1)?;
+        esperar(e, 0.1)?;
         subtitulos |= e.letrero_visible(crate::estudio::Letrero::Subtitulos);
         nivel = nivel.max(e.voz.nivel);
         if !e.voz.ahora.is_empty() {
@@ -135,8 +138,7 @@ pub fn voz(audio: &Path) -> Result<String, String> {
     let cita = e.voz.sugerencias.citas.first().map(|c| c.pasaje.cita());
     let texto = e.voz.texto();
     e.sugerencia(0, true);
-    esperar(&mut e, 0.5)?;
-    e.apagar();
+    esperar(e, 0.5)?;
     let cita = cita.ok_or(format!("no sugirió ningún versículo. {listo}. Nivel más alto: {nivel:.3}. Parcial: {parcial}. Oyó: {texto}"))?;
     Ok(format!("Oyó: {texto}\nSugirió: {cita}\nSubtítulos en vivo: {subtitulos}"))
 }
@@ -144,9 +146,9 @@ pub fn voz(audio: &Path) -> Result<String, String> {
 /// Corre la prueba pedida y deja el resultado en un archivo (en Windows el programa no tiene consola).
 pub fn correr(modo: &str, ruta: PathBuf) -> i32 {
     let r = match modo {
-        "--prueba-voz" => voz(&ruta),
-        "--prueba-transmitir" => transmitir(&ruta),
-        _ => grabar(&ruta),
+        "--prueba-voz" => con_motor(&std::env::temp_dir(), |e| voz(e, &ruta)),
+        "--prueba-transmitir" => con_motor(&ruta, transmitir),
+        _ => con_motor(&ruta, grabar),
     };
     let (texto, codigo) = match r {
         Ok(t) => (t, 0),

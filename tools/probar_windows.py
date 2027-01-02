@@ -22,6 +22,7 @@ exe = (Path(sys.argv[1]) / "ADV-Studio.exe").resolve()
 res = Path(sys.argv[2]).resolve()
 res.mkdir(parents=True, exist_ok=True)
 AZUL, NARANJA = (30, 74, 138), (210, 120, 30)
+REGISTRO = Path.home() / "AppData/Roaming/ADV-Studio-Rust/registro.txt"
 fallas = []
 
 
@@ -40,8 +41,8 @@ def foto(nombre, im):
     b = io.BytesIO()
     im.convert("RGB").resize((1280, im.height * 1280 // im.width)).save(b, "JPEG", quality=60)
     t = base64.b64encode(b.getvalue()).decode()
-    for i in range(0, len(t), 4000):
-        print(f"IMG:{nombre}:{t[i:i + 4000]}")
+    for i in range(0, len(t), 3000):
+        print(f"IMG:{nombre}:{i // 3000}:{len(t)}:{t[i:i + 3000]}", flush=True)
 
 
 def correr(modo, ruta, espera):
@@ -52,6 +53,10 @@ def correr(modo, ruta, espera):
     nota = ruta / "prueba.txt" if ruta.is_dir() else ruta.with_suffix(".txt")
     print(nota.read_text(encoding="utf-8") if nota.exists() else "Sin resultado escrito")
     revisar(codigo == 0, f"{modo} terminó con {codigo}")
+    if codigo != 0:
+        print("--- registro de", modo, "---")
+        print("\n".join(REGISTRO.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]) if REGISTRO.exists() else "no hay")
+        print("---")
     return codigo == 0
 
 
@@ -209,9 +214,8 @@ else:
         p.kill()
         fallas.append("no se cerró en 20 segundos")
 
-registro = Path.home() / "AppData/Roaming/ADV-Studio-Rust/registro.txt"
-if registro.exists():
-    print("--- registro ---", *registro.read_text(encoding="utf-8", errors="replace").splitlines()[:60], sep="\n")
+if REGISTRO.exists():
+    print("--- registro ---", *REGISTRO.read_text(encoding="utf-8", errors="replace").splitlines()[:60], sep="\n")
 if fallas:
     sys.exit("FALLÓ: " + "; ".join(fallas))
 print("Todo bien")

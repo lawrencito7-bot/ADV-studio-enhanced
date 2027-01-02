@@ -852,7 +852,7 @@ impl Motor {
     }
 
     /// (cuadros enviados, perdidos, congestión de 0 a 1, reconectando) de la transmisión que va peor.
-    pub fn salud(&self) -> Option<(i32, i32, f64, bool)> {
+    pub fn salud(&self) -> Option<(i32, i32, f32, bool)> {
         let a = self.api;
         let una = |s: &Salida| unsafe {
             let (total, perdidos) = ((a.obs_output_get_total_frames)(s.obj), (a.obs_output_get_frames_dropped)(s.obj));

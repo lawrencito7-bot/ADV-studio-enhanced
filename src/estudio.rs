@@ -1280,25 +1280,25 @@ impl Estudio {
 
     /// Llena el programa con contenido de muestra (solo sin motor).
     pub fn de_muestra(&mut self) {
-        for (t, n) in [
-            ("camera", "Cámara central"),
-            ("camera", "Cámara lateral"),
+        for (clase, n) in [
+            ("camera", t("Cámara central")),
+            ("camera", t("Cámara lateral")),
             ("image", "Logo"),
-            ("video", "Video de anuncios"),
-            ("text", "Letras"),
-            ("mic", "Púlpito"),
-            ("mic", "Alabanza"),
-            ("desktop_audio", "Audio PC"),
+            ("video", t("Video de anuncios")),
+            ("text", t("Letras")),
+            ("mic", t("Púlpito")),
+            ("mic", t("Alabanza")),
+            ("desktop_audio", t("Audio de la PC")),
         ] {
-            if let Some(t) = tipo(t) {
-                self.agregar(t, n, json!({}));
+            if let Some(c) = tipo(clase) {
+                self.agregar(c, n, json!({}));
             }
         }
         if let Some(u) = self.escenas.first().map(|e| e.uid) {
-            self.renombrar_escena(u, "Alabanza");
+            self.renombrar_escena(u, t("Alabanza"));
         }
         let u: Vec<_> = self.entradas.iter().map(|e| e.uid).collect();
-        for (n, e) in [("Predicación", u[0]), ("Anuncios", u[3]), ("Bienvenida", u[1])] {
+        for (n, e) in [(t("Predicación"), u[0]), (t("Anuncios"), u[3]), (t("Bienvenida"), u[1])] {
             let s = self.nueva_escena(n);
             self.poner(s, e, Lugar::COMPLETA, true, false);
         }

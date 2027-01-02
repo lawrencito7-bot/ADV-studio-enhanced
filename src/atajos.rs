@@ -4,7 +4,7 @@ use gpui::Keystroke;
 use serde_json::Value;
 
 /// Clave guardada, nombre y tecla de fábrica.
-pub const ACCIONES: [(&str, &str, &str); 19] = [
+pub const ACCIONES: [(&str, &str, &str); 22] = [
     ("effect", "Transición", "Space"),
     ("cut", "Corte", "Return"),
     ("record", "Grabar o detener", "Ctrl+R"),
@@ -16,6 +16,9 @@ pub const ACCIONES: [(&str, &str, &str); 19] = [
     ("subs", "Empezar o pausar subtítulos", "Ctrl+U"),
     ("playlist_next", "Lista: siguiente video", "Ctrl+Right"),
     ("multiview", "Abrir Multiview", "Ctrl+M"),
+    ("see_bible", "Ir a Biblia", "F1"),
+    ("see_production", "Ir a Producción", "F2"),
+    ("see_audio", "Ir a Audio", "F3"),
     ("overlay1", "Overlay 1", "Ctrl+1"),
     ("overlay2", "Overlay 2", "Ctrl+2"),
     ("overlay3", "Overlay 3", "Ctrl+3"),

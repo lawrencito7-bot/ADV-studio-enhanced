@@ -82,6 +82,7 @@ In Settings, **Screens**, open the **Clean output** on the projector: it shows o
 | Ctrl + B | Bible |
 | Ctrl + U | Subtitles |
 | Ctrl + M | Multiview |
+| F1, F2, F3 | Bible, Production, Audio |
 | Ctrl + 1 to 8 | Overlays |
 | 1 to 9 | Select an input in the scene |
 

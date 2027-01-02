@@ -33,7 +33,7 @@ pub const VERSICULOS: [Diseno; 3] = [
 ];
 
 pub const TITULOS: [Diseno; 3] = [
-    Diseno { clave: "barra", nombre: "Barra", base: ("Segoe UI", 58, "#ffffff", "#0c0e14", "#e8b04a", 90) },
+    Diseno { clave: "barra", nombre: "Barra", base: ("Segoe UI", 62, "#ffffff", "#0c0e14", "#e8b04a", 90) },
     Diseno { clave: "etiqueta", nombre: "Etiqueta", base: ("Segoe UI", 54, "#17130a", "#0c0e14", "#f4f4f5", 92) },
     Diseno { clave: "linea", nombre: "Línea", base: ("Georgia", 64, "#ffffff", "#000000", "#e8b04a", 70) },
 ];
@@ -268,7 +268,7 @@ impl Pincel {
     /// Nombre y cargo. `lado`: -1 izquierda, 0 centro, 1 derecha.
     pub fn titulo(&mut self, clave: &str, nombre: &str, cargo: &str, e: &Estilo, lado: i32, (w, h): (u32, u32)) -> Option<Pixmap> {
         let (mut p, k) = (Pixmap::new(w, h)?, w as f32 / 1920.);
-        let (mut px, chico) = (e.tam as f32, (e.tam as f32 * 0.56).max(20.));
+        let (mut px, chico) = (e.tam as f32, (e.tam as f32 * 0.62).max(20.));
         let mut a = self.medir(nombre, &e.letra, px, 700, 3000., Align::Left);
         while a.ancho > 1480. && px > 28. {
             px -= 2.;

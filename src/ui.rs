@@ -264,6 +264,7 @@ pub struct Ventana {
     /// Libro y capítulo abiertos en la pantalla de Biblia.
     libro: usize,
     capitulo: u32,
+    pasaje: Option<crate::biblia::Pasaje>,
     segundo: u64,
     /// Sección abierta de los ajustes.
     ajuste: usize,
@@ -344,6 +345,7 @@ impl Ventana {
             arrastre: None,
             libro: 0,
             capitulo: 1,
+            pasaje: None,
             segundo: 0,
             ajuste: 0,
             pestana: Pestana::Lugar,
@@ -411,6 +413,11 @@ impl Ventana {
         if al_aire != self.al_aire {
             self.al_aire = al_aire;
             crate::despierta(al_aire);
+        }
+        if self.e.pasaje != self.pasaje {
+            // También cuando lo eligió el celular o la voz: la lista se abre en ese capítulo.
+            self.pasaje = self.e.pasaje.clone();
+            self.abrir_pasaje();
         }
         let consola = self.mesa.cambio(self.e.consola.as_ref());
         if self.e.revisar() || apagar_luz || nuevo || consola {
@@ -622,6 +629,9 @@ impl Ventana {
             "subs" => self.hacer(cx, Estudio::correr_subtitulos),
             "playlist_next" => self.hacer(cx, Estudio::lista_siguiente),
             "multiview" => self.abrir_multiview(cx),
+            "see_bible" => self.ir(0, cx),
+            "see_production" => self.ir(1, cx),
+            "see_audio" => self.ir(2, cx),
             a => {
                 if let Some(n) = a.strip_prefix("overlay").and_then(|n| n.parse::<usize>().ok()) {
                     self.overlay(n - 1, cx);
