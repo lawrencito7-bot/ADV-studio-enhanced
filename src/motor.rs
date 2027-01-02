@@ -908,7 +908,11 @@ impl Motor {
         let listo = ruta != *antes && Path::new(&ruta).metadata().is_ok_and(|m| m.len() > 0);
         if listo || vencido {
             self.clip_pedido = None;
-            return Some(if listo { Aviso::Clip(ruta.into()) } else { Aviso::ClipFallo(t("No se pudo guardar el clip").into()) });
+            return Some(if listo {
+                Aviso::Clip(Path::new(&ruta).components().collect())
+            } else {
+                Aviso::ClipFallo(t("No se pudo guardar el clip").into())
+            });
         }
         None
     }

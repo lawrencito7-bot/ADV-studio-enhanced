@@ -1315,7 +1315,7 @@ impl Estudio {
                         tf!("Libro {}", l),
                         (1..=12)
                             .map(|c| {
-                                (c, (1..=14).map(|v| {
+                                (c, (1..=31).map(|v| {
             (v, tf!("Texto de muestra del capítulo {}, versículo {}. Aquí aparece el pasaje de la Biblia que cargues.", c, v))
         }).collect())
                             })

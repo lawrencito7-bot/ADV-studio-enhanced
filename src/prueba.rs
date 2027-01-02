@@ -102,7 +102,17 @@ fn transmitir(e: &mut Estudio) -> Result<String, String> {
     e.parar_transmision();
     esperar(e, 4.0)?;
     let fin = e.mensaje.0.clone();
-    Ok(format!("Al aire: {al_aire:?}\nCuadros, perdidos, congestión, reconectando: {salud:?}\n{fin}"))
+    // Un servidor que no existe: tiene que rendirse y decir por qué.
+    e.cfg.poner_otro("stream2_on", false.into());
+    e.cfg.servidor = "rtmp://127.0.0.1:9/live".into();
+    e.transmitir();
+    let limite = Instant::now() + Duration::from_secs(30);
+    while e.transmitiendo().is_some() && Instant::now() < limite {
+        e.revisar();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let fallo = e.mensaje.0.clone();
+    Ok(format!("Al aire: {al_aire:?}\nCuadros, perdidos, congestión, reconectando: {salud:?}\n{fin}\nServidor que no existe: {fallo}"))
 }
 
 /// Escucha un audio con alguien citando un versículo y espera que lo sugiera. Descarga el modelo de verdad.

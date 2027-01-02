@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1280, 720
+ingles = "--english" in sys.argv
 salida = Path(sys.argv[1])
 salida.mkdir(parents=True, exist_ok=True)
 Y, X = np.mgrid[0:H, 0:W].astype(float)
@@ -90,13 +91,13 @@ def musicos(d):
 con_siluetas(banda, musicos).save(salida / "lateral.png")
 aviso = luces([(200, 300, 240, calido, 0.35), (1100, 1000, 240, frio, 0.25)]).filter(ImageFilter.GaussianBlur(14))
 d = ImageDraw.Draw(aviso)
-d.text((96, 250), "Bienvenidos", font=letra(112), fill="white")
-d.text((102, 396), "Domingo, 10:00", font=letra(46), fill=(232, 176, 74))
+d.text((96, 250), "Welcome" if ingles else "Bienvenidos", font=letra(112), fill="white")
+d.text((102, 396), "Sunday, 10:00" if ingles else "Domingo, 10:00", font=letra(46), fill=(232, 176, 74))
 aviso.save(salida / "anuncios.png")
 logo = Image.new("RGBA", (420, 140), (0, 0, 0, 0))
 d = ImageDraw.Draw(logo)
 d.rounded_rectangle((0, 0, 419, 139), 36, fill=(12, 14, 20, 215))
 marca = Image.open(Path(__file__).parent.parent / "assets/logo.png").convert("RGBA").resize((96, 96))
 logo.alpha_composite(marca, (24, 22))
-d.text((136, 40), "Mi iglesia", font=letra(50), fill="white")
+d.text((136, 40), "My church" if ingles else "Mi iglesia", font=letra(50), fill="white")
 logo.save(salida / "logo.png")

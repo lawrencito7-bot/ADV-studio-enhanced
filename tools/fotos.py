@@ -17,7 +17,7 @@ from PIL import ImageGrab
 exe, res = (Path(sys.argv[1]) / "ADV-Studio.exe").resolve(), Path(sys.argv[2]).resolve()
 ingles = "--english" in sys.argv
 esc = res / "escenario"
-subprocess.run([sys.executable, str(Path(__file__).parent / "escenario.py"), str(esc)], check=True)
+subprocess.run([sys.executable, str(Path(__file__).parent / "escenario.py"), str(esc), *sys.argv[3:]], check=True)
 n = (lambda es, en: en if ingles else es)
 # Juan 3 en la Reina-Valera 1909 y la King James, las dos de dominio público; el resto solo llena la lista.
 JUAN = n(
@@ -47,7 +47,7 @@ inputs = [img(n("Cámara central", "Center camera"), "central.png"), img(n("Cám
           {"type": "wifi", "name": n("Coro", "Choir"), "settings": {"port": 6983}, "volume": 0.7},
           {"type": "wifi", "name": n("Piano", "Keys"), "settings": {"port": 6984}, "volume": 0.8}]
 escenas = [(n("Predicación", "Sermon"), [0]), (n("Alabanza", "Worship"), [1, 0]), (n("Anuncios", "Announcements"), [2]), (n("Bienvenida", "Welcome"), [1])]
-pip = {"input": 0, "transform": {"pct": 30, "x": 410, "y": 224}, "visible": True}
+pip = {"input": 0, "transform": {"pct": 30, "x": -410, "y": -224}, "visible": True}
 cfg = {"language": n("es", "en"), "bible_path": str(biblia), "master_volume": 1.0, "remote_enabled": True, "remote_pin": "123456",
        "titles": [["Ana Pérez", n("Pastora", "Pastor")], ["Luis Gómez", n("Alabanza", "Worship")], ["Marta Ruiz", n("Invitada", "Guest")]],
        "scenes": [{"name": a, "items": [item(i) if k == 0 else pip for k, i in enumerate(v)]} for a, v in escenas],

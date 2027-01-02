@@ -22,8 +22,8 @@ use crate::tf;
 use gpui::{
     Animation, AnimationExt as _, AnyElement, AnyView, App, Bounds, BoxShadow, Canvas, Context, Div, ElementId, Entity, FocusHandle,
     FontWeight, Hsla, Image, ImageFormat, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathPromptOptions, Pixels, Point,
-    SharedString, Stateful, TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, canvas, div, ease_out_quint, fill,
-    hsla, img, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, size,
+    ScrollHandle, SharedString, Stateful, TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, canvas, div,
+    ease_out_quint, fill, hsla, img, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, size,
 };
 use hojas::Hoja;
 use opciones::{Panel, Pestana};
@@ -265,6 +265,8 @@ pub struct Ventana {
     libro: usize,
     capitulo: u32,
     pasaje: Option<crate::biblia::Pasaje>,
+    /// Hasta dónde están corridas las listas de libros y de versículos.
+    rollos: (ScrollHandle, ScrollHandle),
     segundo: u64,
     /// Sección abierta de los ajustes.
     ajuste: usize,
@@ -346,6 +348,7 @@ impl Ventana {
             libro: 0,
             capitulo: 1,
             pasaje: None,
+            rollos: Default::default(),
             segundo: 0,
             ajuste: 0,
             pestana: Pestana::Lugar,
@@ -552,6 +555,9 @@ impl Ventana {
             && let Some(i) = b.libros.iter().position(|l| l.0 == p.libro)
         {
             (self.libro, self.capitulo) = (i, p.capitulo);
+            self.rollos.0.scroll_to_item(i);
+            let n = b.libros[i].1.get(&p.capitulo).and_then(|v| v.iter().position(|(n, _)| *n == p.desde));
+            self.rollos.1.scroll_to_item(n.unwrap_or_default());
         }
     }
 

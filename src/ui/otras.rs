@@ -325,22 +325,25 @@ impl Ventana {
             .p(px(14.))
             .child(rotulo(t("LIBROS")))
             .child(self.campos.libro.clone())
-            .child(caja().id("libros").flex_1().min_h_0().overflow_y_scroll().children(libros.map(|(i, l)| {
-                div()
-                    .id(("libro", i))
-                    .px_2()
-                    .py(px(5.))
-                    .rounded(px(9.))
-                    .cursor_pointer()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .when(i == self.libro, |d| d.bg(blanco(0.2)))
-                    .hover(|s| s.bg(blanco(0.13)))
-                    .child(l.0.clone())
-                    .on_click(cx.listener(move |v, _, _, cx| {
-                        (v.libro, v.capitulo) = (i, 1);
-                        cx.notify();
-                    }))
-            })))
+            .child(caja().id("libros").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.rollos.0).children(libros.map(
+                |(i, l)| {
+                    div()
+                        .id(("libro", i))
+                        .px_2()
+                        .py(px(5.))
+                        .rounded(px(9.))
+                        .cursor_pointer()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .when(i == self.libro, |d| d.bg(blanco(0.2)))
+                        .hover(|s| s.bg(blanco(0.13)))
+                        .child(l.0.clone())
+                        .on_click(cx.listener(move |v, _, _, cx| {
+                            (v.libro, v.capitulo) = (i, 1);
+                            v.rollos.1.set_offset(point(px(0.), px(0.)));
+                            cx.notify();
+                        }))
+                },
+            )))
             .child(rotulo(t("CAPÍTULOS")))
             .child(
                 caja().id("capitulos").h(px(190.)).flex_none().overflow_y_scroll().flex().flex_wrap().content_start().gap(px(3.)).children(
@@ -353,6 +356,7 @@ impl Ventana {
                             .child(c.to_string())
                             .on_click(cx.listener(move |v, _, _, cx| {
                                 v.capitulo = c;
+                                v.rollos.1.set_offset(point(px(0.), px(0.)));
                                 cx.notify();
                             }))
                     }),
@@ -419,6 +423,7 @@ impl Ventana {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.rollos.1)
                     .when(b.is_none(), |d| {
                         d.p_3()
                             .text_color(gris())

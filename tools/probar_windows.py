@@ -45,13 +45,15 @@ def foto(nombre, im):
         print(f"IMG:{nombre}:{i // 3000}:{len(t)}:{t[i:i + 3000]}", flush=True)
 
 
-def correr(modo, ruta, espera):
+def correr(modo, ruta, espera, dice=""):
     try:
         codigo = subprocess.run([str(exe), modo, str(ruta)], timeout=espera).returncode
     except subprocess.TimeoutExpired:
         codigo = f"no terminó en {espera} segundos"
     nota = ruta / "prueba.txt" if ruta.is_dir() else ruta.with_suffix(".txt")
-    print(nota.read_text(encoding="utf-8") if nota.exists() else "Sin resultado escrito")
+    texto = nota.read_text(encoding="utf-8") if nota.exists() else "Sin resultado escrito"
+    print(texto)
+    revisar(dice in texto, f"{modo} no dijo «{dice}»")
     revisar(codigo == 0, f"{modo} terminó con {codigo}")
     if codigo != 0:
         print("--- registro de", modo, "---")
@@ -138,7 +140,7 @@ if servidor.exists():
     [h.start() for h in hilos]
     carpeta = res / "transmitir"
     carpeta.mkdir(exist_ok=True)
-    correr("--prueba-transmitir", carpeta, 90)
+    correr("--prueba-transmitir", carpeta, 120, "No se pudo conectar con el servidor")
     [h.join(5) for h in hilos]
     print("Recibido en los servidores:", recibido)
     for n in ("live/uno", "dos"):
