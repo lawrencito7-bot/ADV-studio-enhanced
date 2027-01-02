@@ -17,9 +17,9 @@ import volume
 from xair_dialog import Fader
 from audio import BUS_NAMES, FLOOR_DB
 from core import audiofx
-from widgets import HoverFrame, MasterStrip, NativeVideo
+from widgets import LitFrame, MasterStrip, NativeVideo
 
-SLIDE_MS = 320
+SLIDE_MS = 480
 TAB_W, TAB_H = 22, 132
 
 
@@ -166,6 +166,13 @@ class _Slide(QWidget):
     inset = 0
 
 
+def _curve() -> QEasingCurve:
+    """Arranca rápido y frena largo y suave, como las pantallas de un teléfono."""
+    c = QEasingCurve(QEasingCurve.BezierSpline)
+    c.addCubicBezierSegment(QPointF(0.26, 0.9), QPointF(0.32, 1.0), QPointF(1.0, 1.0))
+    return c
+
+
 class SlideStack(QWidget):
     """Varias pantallas en fila. Solo se ve una; cambiar de pantalla las desliza como una página."""
 
@@ -254,7 +261,7 @@ class SlideStack(QWidget):
         new.hide()
         a = QVariantAnimation(self)
         a.setDuration(SLIDE_MS)
-        a.setEasingCurve(QEasingCurve.InOutCubic)
+        a.setEasingCurve(_curve())
         a.setStartValue(0.0)
         a.setEndValue(1.0)
         a.valueChanged.connect(view.move_to)
@@ -318,7 +325,7 @@ def _small_btn(text: str, tip: str, checkable: bool = True, name: str = "") -> Q
     return b
 
 
-class ChannelStrip(HoverFrame):
+class ChannelStrip(LitFrame):
     """Canal grande de la pantalla de Audio: volumen en dB, medidor con picos, Mute/Solo/Mono, mezclas y efectos."""
 
     menu_requested = Signal(object, QPoint)
@@ -731,11 +738,12 @@ class AudioScreen(QWidget):
         n = cols - used
         while len(self.slots) < n:
             b = QPushButton("+\nAgregar")
+            b.setObjectName("dashed")
             b.setFocusPolicy(Qt.NoFocus)
             b.setCursor(Qt.PointingHandCursor)
             b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
             b.setStyleSheet("QPushButton { background: transparent; border: 1px dashed #4a4a4d; "
-                            "border-radius: 3px; color: #98989d; font-size: 15px; } QPushButton:hover { color: #ffffff; }")
+                            "border-radius: 15px; color: #98989d; font-size: 15px; } QPushButton:hover { color: #ffffff; }")
             b.clicked.connect(lambda *_: self._add_channel())
             self.row.insertWidget(self.row.count() - 1, b)
             self.slots.append(b)

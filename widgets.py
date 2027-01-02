@@ -171,30 +171,29 @@ class LevelBar(QWidget):
                 p.drawRoundedRect(QRectF(r.x(), r.y(), r.width() * frac, r.height()), 2, 2)
 
 
-class HoverFrame(QFrame):
-    """Marco (mosaico o canal de audio) que en el diseño nuevo se aclara al pasar el mouse."""
+class LitFrame(glass.Lit, QFrame):
+    """Marco (mosaico o canal de audio) que en el diseño nuevo recibe la luz del cursor."""
+
+    GLOW, RIM, REFLEX, SPOT, NEAR = 24, 190, 80, 150.0, 40.0
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.fade = glass.Fade(self) if fluent_ui.on() else None
-
-    def enterEvent(self, event) -> None:
-        super().enterEvent(event)
-        if self.fade is not None:
-            self.fade.to(1.0)
-
-    def leaveEvent(self, event) -> None:
-        super().leaveEvent(event)
-        if self.fade is not None:
-            self.fade.to(0.0)
+        self.hover = 0.0
+        if fluent_ui.on():
+            self.init_light(15.0)
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
-        if self.fade is not None:
-            glass.paint_hover(self, self.fade.level)
+        if not fluent_ui.on():
+            return
+        p = QPainter(self)
+        if self.property("state") not in ("preview", "program"):  # esos llevan su línea blanca o roja
+            p.setRenderHint(QPainter.Antialiasing)
+            self._stroke(p, glass.rim_brush(QRectF(self.rect()), 0.55), 1.1, QRectF(self.rect()))
+        self.paint_light(p)
 
 
-class InputTile(HoverFrame):
+class InputTile(LitFrame):
     """Mosaico de un input: miniatura (o medidor de audio), nombre y engranaje de configuración."""
 
     selected = Signal(object)
@@ -387,7 +386,7 @@ class PlayerBar(QWidget):
             self.label.setText("sin archivo")
 
 
-class _StripBase(HoverFrame):
+class _StripBase(LitFrame):
     """Canal vertical del mezclador: volumen, medidor, silenciar."""
 
     def __init__(self, title: str, volume: float, muted: bool, colors: dict, parent=None) -> None:

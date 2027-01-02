@@ -2,11 +2,11 @@
 import os
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtCore import QEvent, Qt  # noqa: E402
-from PySide6.QtGui import QFont  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
 import fluent_ui  # noqa: E402
 import glass  # noqa: E402
@@ -28,43 +28,73 @@ class SegmentedTest(unittest.TestCase):
         self.assertEqual([b.isChecked() for b in seg.buttons], [False, True, False])
 
 
-class HoverTest(unittest.TestCase):
+class LightTest(unittest.TestCase):
+    """La luz se mueve cuadro a cuadro con step(); aquí se llama a mano, sin temporizador ni mouse."""
+
     def setUp(self):
-        self.fx = glass.Effects()
+        self.g = glass.GlassFrame()
+        self.g.resize(400, 300)
 
-    def send(self, w, kind):
-        self.assertFalse(self.fx.eventFilter(w, QEvent(kind)))  # nunca se queda con el evento
+    def run_to(self, x, y, frames=60, active=True):
+        pos = self.g.mapToGlobal(QPoint(x, y))
+        return [self.g.step(pos, True, active) for _ in range(frames)]
 
-    def test_el_boton_recibe_una_sola_capa_que_no_estorba_al_clic(self):
+    def test_sigue_al_cursor_y_se_detiene_al_llegar(self):
+        self.run_to(100, 100, 1)
+        self.run_to(300, 200, 1)
+        self.assertTrue(100 < self.g.pos_.x() < 300)  # con inercia: no salta
+        moving = self.run_to(300, 200)
+        self.assertAlmostEqual(self.g.pos_.x(), 300, delta=1)
+        self.assertEqual(self.g.hover, 1.0)
+        self.assertFalse(moving[-1])  # quieta: no repinta más
+
+    def test_brilla_al_acercarse_y_se_apaga_lejos(self):
+        self.run_to(-40, 150)
+        self.assertTrue(0.0 < self.g.hover < 1.0)
+        self.run_to(-900, 150)
+        self.assertEqual(self.g.hover, 0.0)
+
+    def test_sin_ventana_activa_se_apaga(self):
+        self.run_to(100, 100)
+        self.run_to(100, 100, active=False)
+        self.assertEqual(self.g.hover, 0.0)
+
+    def test_la_gota_se_levanta_se_estira_y_termina_en_su_sitio(self):
+        seg = glass.Segmented(("Biblia", "Producción", "Audio"))
+        seg.show()
+        app.processEvents()
+        seg.setCurrent(2)
+        seg._anim.stop()
+        seg._flow(0.4)
+        self.assertGreater(seg._w, seg.buttons[2].width() + 8)
+        self.assertGreater(seg._lift, 0.5)
+        seg._flow(1.0)
+        self.assertEqual((seg._x, seg._x + seg._w), seg._edges_of(2))
+        self.assertAlmostEqual(seg._lift, 0.0, places=6)
+
+
+class ButtonGlassTest(unittest.TestCase):
+    def setUp(self):
+        self.fx = glass.ButtonGlass()
+
+    def polish(self, b):
+        self.assertFalse(self.fx.eventFilter(b, QEvent(QEvent.Polish)))  # nunca se queda con el evento
+
+    def test_una_sola_capa_que_no_estorba_al_clic_y_sigue_el_tamano(self):
         b = QPushButton("Corte")
-        b.resize(100, 32)
-        self.send(b, QEvent.Enter)
-        layer = b._hover
-        self.assertTrue(layer.testAttribute(Qt.WA_TransparentForMouseEvents))
-        self.assertEqual(layer.fade.endValue(), 1.0)
-        self.send(b, QEvent.Leave)
-        self.assertEqual(layer.fade.endValue(), 0.0)
-        self.send(b, QEvent.Enter)
-        self.assertIs(b._hover, layer)
+        self.polish(b)
+        lens = b._lens
+        self.polish(b)
+        self.assertIs(b._lens, lens)
+        self.assertTrue(lens.testAttribute(Qt.WA_TransparentForMouseEvents))
+        b.resize(140, 32)
+        self.fx.eventFilter(b, QEvent(QEvent.Resize))
+        self.assertEqual((lens.size(), lens.radius), (b.size(), 16.0))
 
-    def test_apagado_no_responde(self):
-        b = QPushButton("Corte")
-        b.setEnabled(False)
-        self.send(b, QEvent.Enter)
-        self.assertFalse(hasattr(b, "_hover"))
-
-    def test_el_nivel_vuelve_desde_donde_este(self):
-        f = glass.Fade(widgets.QWidget())
-        f._set(0.4)
-        f.to(0.0)
-        self.assertEqual((f.startValue(), f.endValue()), (0.4, 0.0))
-
-    def test_los_rotulos_van_en_mayusculas_sin_cambiar_el_texto(self):
-        lab = QLabel("Escenas")
-        lab.setObjectName("heading")
-        self.send(lab, QEvent.Show)
-        self.assertEqual(lab.font().capitalization(), QFont.AllUppercase)
-        self.assertEqual(lab.text(), "Escenas")
+    def test_el_selector_no_lleva_capas(self):
+        seg = glass.Segmented(("A", "B"))
+        self.polish(seg.buttons[0])
+        self.assertFalse(hasattr(seg.buttons[0], "_lens"))
 
 
 class SolidTest(unittest.TestCase):
@@ -74,8 +104,16 @@ class SolidTest(unittest.TestCase):
         img = b.grab().toImage()
         self.assertEqual({img.pixelColor(x, y).name() for x in range(2, 298, 7) for y in range(2, 198, 7)}, {"#000000"})
 
-    def test_sin_degradados(self):
-        self.assertNotIn("gradient", theme.build_qss(True, True))
+    def test_el_vidrio_es_gris_neutro_y_se_pinta_una_vez_por_tamano(self):
+        g = glass.GlassFrame()
+        g.resize(200, 120)
+        with mock.patch.object(g, "_paint_rest", wraps=g._paint_rest) as paint:
+            for _ in range(4):
+                img = g.grab().toImage()
+            self.assertEqual(paint.call_count, 1)
+        for x in range(4, 196, 12):
+            c = img.pixelColor(x, 60)
+            self.assertTrue(c.red() == c.green() == c.blue())
 
 
 class StackTest(unittest.TestCase):
@@ -104,7 +142,7 @@ class StyleTest(unittest.TestCase):
             qss = theme.build_qss(dark, fluent)
             self.assertNotIn("{{", qss)
             self.assertEqual(qss.count("{"), qss.count("}"))
-        self.assertIn("#segmented", theme.build_qss(True, True))
+        self.assertIn("#segment", theme.build_qss(True, True))
         self.assertNotIn("#mute", theme.build_qss(False, False))  # las reglas nuevas no tocan el clásico
 
     def test_texto_largo_no_ensancha(self):

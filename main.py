@@ -89,12 +89,12 @@ class AspectBox(QWidget):
     del lienzo, para que el borde de color abrace el video sin franjas negras de sobra."""
 
     BORDER, BAR = 4, 22  # 2 px de borde a cada lado + barra de título
-    FLAT_BAR = 26  # barra de título en el diseño nuevo
+    GLASS_BORDER, GLASS_BAR = 12, 28  # diseño nuevo: 6 px de bisel, para que la esquina recta del video quepa en la curva
 
     def __init__(self, frame: QWidget, player: QWidget) -> None:
         super().__init__()
         if fluent_ui.on():
-            self.BAR = self.FLAT_BAR
+            self.BORDER, self.BAR = self.GLASS_BORDER, self.GLASS_BAR
         self.frame, self.player = frame, player
         frame.setParent(self)
         player.setParent(self)
@@ -149,7 +149,7 @@ class WinButton(QPushButton):
         if hover:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#c42b1c") if self.kind == "close" else QColor(255, 255, 255, 40))
-            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 3, 3)
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 15, 15)
         p.setPen(QPen(QColor("#ffffff") if hover and self.kind == "close" else QColor(230, 232, 238), 1.4))
         cx, cy, r = self.width() / 2, self.height() / 2, 5.0
         if self.kind == "min":
@@ -416,7 +416,7 @@ class MainWindow(QMainWindow):
         bar = TitleBar()  # sin fondo ni línea: se ve el fondo común
         bar.setFixedHeight(56)
         h = QHBoxLayout(bar)
-        h.setContentsMargins(13, 8, 9, 8)
+        h.setContentsMargins(13, 6, 9, 6)
         h.setSpacing(12)
         left, right = QHBoxLayout(), QHBoxLayout()
         left.setSpacing(8)
@@ -502,7 +502,7 @@ class MainWindow(QMainWindow):
         self.effect_menu_btn.setObjectName("takeMore")
         self.effect_menu_btn.setIcon(icon("chevron", self.colors["on_accent"]))
         self.effect_menu_btn.setToolTip("Elegir otra transición")
-        self.effect_menu_btn.setFixedWidth(30)
+        self.effect_menu_btn.setFixedWidth(34)
         self.effect_menu = QMenu(self)
         self.effect_group = QActionGroup(self)
         self.effect_group.setExclusive(True)
@@ -746,7 +746,7 @@ class MainWindow(QMainWindow):
         m.addAction("Atajos de teclado…", self.edit_shortcuts)
         m.addAction("Control remoto desde el celular…", lambda *_: remote.open_dialog(self))
         m.addSeparator()
-        fl = m.addAction("Diseño nuevo (reiniciar para aplicar)")
+        fl = m.addAction("Diseño Liquid Glass (reiniciar para aplicar)")
         fl.setCheckable(True)
         fl.setChecked(bool(self.cfg.get("fluent_ui", True)))
         fl.toggled.connect(self._set_fluent)
@@ -891,12 +891,13 @@ class MainWindow(QMainWindow):
     def _panel(self, title: QLabel, video: NativeVideo, role: str, player=None) -> QVBoxLayout:
         title.setObjectName("paneBar")
         title.setProperty("role", role)
-        title.setFixedHeight(AspectBox.FLAT_BAR if fluent_ui.on() else AspectBox.BAR)
+        title.setFixedHeight(AspectBox.GLASS_BAR if fluent_ui.on() else AspectBox.BAR)
         frame = QFrame()
         frame.setObjectName("videoFrame")
         frame.setProperty("role", role)
         fl = QVBoxLayout(frame)
-        fl.setContentsMargins(0, 0, 0, 0)
+        m = 4 if fluent_ui.on() else 0  # más 2 px de línea: bisel de vidrio alrededor del video
+        fl.setContentsMargins(m, m, m, m)
         fl.setSpacing(0)
         fl.addWidget(title)
         fl.addWidget(video, 1)
@@ -1591,6 +1592,7 @@ class MainWindow(QMainWindow):
             rec, live = self.engine.recording, self.engine.streaming
             self.rec_btn.setIcon(icon("stop", "#ffffff") if rec else icon("record", self.colors["danger"]))
             self.stream_btn.setIcon(icon("stop" if live else "broadcast", "#ffffff"))
+            glass.set_live(rec or live)
             self.status.setProperty("live", "true" if rec or live else "false")
             self.status.style().unpolish(self.status)
             self.status.style().polish(self.status)
@@ -1739,7 +1741,7 @@ def apply_style(app, cfg: dict):
         qss += "\n" + fluent_ui.qss(app.styleSheet())  # las reglas de Switch y Sidebar que acaba de poner Fluent Blue
     app.setStyleSheet(qss)
     if fluent:
-        app.installEventFilter(glass.Effects(app))
+        app.installEventFilter(glass.ButtonGlass(app))
     return theme.colors(dark, fluent), qss
 
 

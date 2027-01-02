@@ -76,7 +76,7 @@ FADER_FLAT = ("QSlider::groove:vertical { background: #000000; border: 1px solid
               "QSlider::sub-page:vertical, QSlider::add-page:vertical { background: #000000; } "
               "QSlider::handle:vertical { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ffffff, stop:0.47 #ffffff, "
               "stop:0.471 #0b0b0c, stop:0.53 #0b0b0c, stop:0.531 #ffffff, stop:1 #ffffff); "
-              "border: none; height: 54px; margin: 0 -13px; border-radius: 2px; }")  # 54: lo que Fader descuenta al poner las marcas
+              "border: none; height: 54px; margin: 0 -13px; border-radius: 10px; }")  # 54: lo que Fader descuenta al poner las marcas
 
 
 class Fader(QSlider):

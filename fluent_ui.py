@@ -94,7 +94,7 @@ _switch_cls = None
 
 
 def _silver_switch():
-    """El interruptor de Fluent Blue con su animación, pintado liso y cuadrado: blanco encendido, negro apagado."""
+    """El interruptor de Fluent Blue con su animación, pintado en plata y gris en vez de azul."""
     global _switch_cls
     if _switch_cls is not None:
         return _switch_cls
@@ -108,15 +108,16 @@ def _silver_switch():
             if not self.isEnabled():
                 p.setOpacity(0.4)
             t, top = self._position, (self.height() - self.TRACK_H) / 2
-            on = QColor.fromRgbF(t, t, t)
-            p.setPen(QPen(QColor("#ffffff") if t > 0.5 or self.hasFocus() or self.underMouse() else QColor("#4a4a4d"), 1))
-            p.setBrush(on)
-            p.drawRoundedRect(QRectF(2, top, self.TRACK_W, self.TRACK_H).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3)
-            knob = self.TRACK_H - 8
-            k = round(178 * (1 - t))
+            v = round(62 + (222 - 62) * t) + (10 if self.underMouse() else 0)
+            p.setPen(QPen(QColor(255, 255, 255, 220), 1.5) if self.hasFocus() else QPen(QColor(255, 255, 255, 50), 1))
+            p.setBrush(QColor(v, v, min(v + 3, 255)))
+            track = QRectF(2, top, self.TRACK_W, self.TRACK_H).adjusted(0.5, 0.5, -0.5, -0.5)
+            p.drawRoundedRect(track, track.height() / 2, track.height() / 2)
+            knob = self.TRACK_H - 6
+            k = round(255 - (255 - 28) * t)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(k, k, k))
-            p.drawRoundedRect(QRectF(6 + (self.TRACK_W - 8 - knob) * t, top + 4, knob, knob), 2, 2)
+            p.drawEllipse(QRectF(5 + (self.TRACK_W - 6 - knob) * t, top + 3, knob, knob))
             if self.text():
                 p.setPen(QColor("#f5f5f7"))
                 p.drawText(self.rect().adjusted(self.TRACK_W + 12, 0, 0, 0), int(Qt.AlignVCenter | Qt.AlignLeft), self.text())
