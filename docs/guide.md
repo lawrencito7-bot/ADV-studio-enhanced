@@ -15,6 +15,8 @@ The language is set in Settings, **About**.
 
 Anything on air has a red border.
 
+To stream to YouTube and Facebook at the same time, turn on **Stream to two places at once** in Settings, Streaming. It needs twice the upload speed. If one of them drops, the other keeps going.
+
 ## Arrange the picture
 
 - Drag an input in the Preview to move it. Pull a corner or use the mouse wheel to resize it.

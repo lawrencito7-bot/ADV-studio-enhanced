@@ -13,6 +13,8 @@
 
 Lo que está al aire siempre lleva borde rojo.
 
+Para transmitir a YouTube y a Facebook al mismo tiempo, activa **Transmitir a dos lugares a la vez** en Ajustes, Transmisión. Tu internet tiene que subir el doble. Si uno de los dos se corta, el otro sigue.
+
 ## Acomodar la imagen
 
 - Arrastra un input en Vista previa para moverlo. Tira de una esquina o usa la rueda del mouse para cambiar su tamaño.

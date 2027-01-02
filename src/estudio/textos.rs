@@ -4,8 +4,6 @@ use super::*;
 use crate::tarjeta::{Diseno, Estilo, TITULOS, VERSICULOS, diseno};
 use tiny_skia::Pixmap;
 
-const MUESTRA: (&str, &str) = ("Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito.", "Juan 3:16");
-
 impl Estudio {
     fn mostrar_letrero(&mut self, l: Letrero, tipos: &[&str], ajustes: &Value, (pos, tam): (&str, f32), (efecto, ms): (&str, u32)) {
         let n = l.canal();
@@ -132,7 +130,7 @@ impl Estudio {
         let (a, b) = match (l, &self.pasaje) {
             (Letrero::Titulo, _) => ("Ana Pérez".to_string(), t("Pastora").to_string()),
             (_, Some(p)) => (p.texto.clone(), p.cita()),
-            _ => (MUESTRA.0.into(), MUESTRA.1.into()),
+            _ => (t("Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito.").into(), t("Juan 3:16").into()),
         };
         let p = self.pincel.get_or_insert_with(Pincel::nuevo);
         let dibujo = if l == Letrero::Titulo {
