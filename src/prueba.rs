@@ -96,20 +96,30 @@ pub fn voz(audio: &Path) -> Result<String, String> {
         }
     }
     e.agregar(t, "Predicación", estudio::ajustes_de(t, &audio.to_string_lossy())).ok_or("no se pudo abrir el audio")?;
-    e.oir();
     e.cfg.poner_otro("voice_live_subs", true.into());
-    let fin = Instant::now() + Duration::from_secs(40);
-    let mut subtitulos = false;
-    while e.voz.sugerencias.citas.is_empty() && Instant::now() < fin {
+    e.oir();
+    let fin = Instant::now() + Duration::from_secs(90);
+    while e.voz.cargando && Instant::now() < fin {
         esperar(&mut e, 0.2)?;
+    }
+    let listo = format!("Reconocedor listo: {}", !e.voz.cargando);
+    e.video_reiniciar(); // desde el principio, ahora que ya escucha
+    let fin = Instant::now() + Duration::from_secs(40);
+    let (mut subtitulos, mut nivel, mut parcial) = (false, 0f32, String::new());
+    while e.voz.sugerencias.citas.is_empty() && Instant::now() < fin {
+        esperar(&mut e, 0.1)?;
         subtitulos |= e.letrero_visible(crate::estudio::Letrero::Subtitulos);
+        nivel = nivel.max(e.voz.nivel);
+        if !e.voz.ahora.is_empty() {
+            parcial.clone_from(&e.voz.ahora);
+        }
     }
     let cita = e.voz.sugerencias.citas.first().map(|c| c.pasaje.cita());
     let texto = e.voz.texto();
     e.sugerencia(0, true);
     esperar(&mut e, 0.5)?;
     e.apagar();
-    let cita = cita.ok_or(format!("no sugirió ningún versículo. Oyó: {texto}"))?;
+    let cita = cita.ok_or(format!("no sugirió ningún versículo. {listo}. Nivel más alto: {nivel:.3}. Parcial: {parcial}. Oyó: {texto}"))?;
     Ok(format!("Oyó: {texto}\nSugirió: {cita}\nSubtítulos en vivo: {subtitulos}"))
 }
 

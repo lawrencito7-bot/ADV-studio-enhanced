@@ -108,7 +108,9 @@ impl Ventana {
                         ),
                 )
                 .child(
-                    redondo("ajustes-voz", "ajustes").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_ajustes(ajustes::VOZ, cx))),
+                    redondo("ajustes-voz", "ajustes", t("Ajustes de voz"))
+                        .size(px(32.))
+                        .on_click(cx.listener(|v, _, _, cx| v.abrir_ajustes(ajustes::VOZ, cx))),
                 ),
         )
         .when(oye, |d| {
@@ -253,12 +255,12 @@ impl Ventana {
                     .items_center()
                     .gap(px(5.))
                     .child(
-                        redondo("srt-corre", if s.corre() { "pausa" } else { "play" })
+                        redondo("srt-corre", if s.corre() { "pausa" } else { "play" }, t("Empezar o pausar"))
                             .size(px(30.))
                             .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::correr_subtitulos))),
                     )
                     .child(
-                        redondo("srt-para", "reiniciar")
+                        redondo("srt-para", "reiniciar", t("Volver al principio"))
                             .size(px(30.))
                             .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::parar_subtitulos))),
                     )
@@ -310,7 +312,7 @@ impl Ventana {
                         .child(tf!("Guardar los últimos {} s", s))
                         .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::guardar_clip))),
                 )
-                .child(redondo("ajustes-clip", "ajustes").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_ajustes(ajustes::GRABACION, cx)))),
+                .child(redondo("ajustes-clip", "ajustes", t("Ajustes de clips")).size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_ajustes(ajustes::GRABACION, cx)))),
         )
         .child(
             div()

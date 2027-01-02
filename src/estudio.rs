@@ -602,6 +602,13 @@ impl Estudio {
         }
     }
 
+    pub fn subir_escena(&mut self, uid: u32) {
+        if let Some(i) = self.escenas.iter().position(|e| e.uid == uid).filter(|i| *i > 0) {
+            self.escenas.swap(i, i - 1);
+            self.cambio();
+        }
+    }
+
     pub fn duplicar_escena(&mut self, uid: u32) {
         let Some(s) = self.escena(Some(uid)) else { return };
         let (nombre, items) = (tf!("{} copia", s.nombre), s.items.iter().map(|i| (i.uid, i.lugar, i.visible)).collect::<Vec<_>>());

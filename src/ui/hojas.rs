@@ -80,7 +80,7 @@ impl Ventana {
     }
 
     pub(super) fn hoja(&self, h: &Hoja, cx: &mut Cx) -> AnyElement {
-        let (t, dentro) = match h {
+        let (nombre, dentro) = match h {
             Hoja::Agregar(c) => (t("Agregar input").to_string(), self.hoja_agregar(c, cx)),
             Hoja::Input(u) => (self.e.entrada(*u).map_or(String::new(), |e| e.nombre.clone()), self.hoja_input(*u, cx)),
             Hoja::Escena(u) => (t("Escena").into(), self.hoja_escena(*u, cx)),
@@ -111,8 +111,8 @@ impl Ventana {
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .child(titulo(t))
-                    .child(redondo("cerrar-hoja", "cerrar").on_click(cx.listener(|v, _, _, cx| v.cerrar_hoja(cx)))),
+                    .child(titulo(nombre))
+                    .child(redondo("cerrar-hoja", "cerrar", t("Cerrar")).on_click(cx.listener(|v, _, _, cx| v.cerrar_hoja(cx)))),
             )
             .child(div().id("hoja").flex_1().min_h_0().overflow_y_scroll().child(dentro))
             .into_any_element()
@@ -317,10 +317,16 @@ impl Ventana {
                 )
                 .child(
                     fila()
-                        .child(redondo("subir", "arriba").on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.capa(uid, 1)))))
-                        .child(redondo("bajar", "abajo").on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.capa(uid, -1)))))
                         .child(
-                            redondo("visible", if visible { "ojo" } else { "ojo-no" })
+                            redondo("subir", "arriba", t("Traer al frente"))
+                                .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.capa(uid, 1)))),
+                        )
+                        .child(
+                            redondo("bajar", "abajo", t("Mandar atrás"))
+                                .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.capa(uid, -1)))),
+                        )
+                        .child(
+                            redondo("visible", if visible { "ojo" } else { "ojo-no" }, t("Mostrar u ocultar"))
                                 .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.editar(uid, |i| i.visible = !i.visible)))),
                         ),
                 )
@@ -358,6 +364,11 @@ impl Ventana {
                     v.hacer(cx, |e| e.renombrar_escena(uid, &n));
                     v.cerrar_hoja(cx);
                 })))
+                .child(
+                    redondo("escena-sube", "arriba", t("Subir en la lista"))
+                        .size(px(32.))
+                        .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.subir_escena(uid)))),
+                )
                 .child(boton("duplicar", Tono::Vidrio).child(t("Duplicar")).on_click(cx.listener(move |v, _, _, cx| {
                     v.hacer(cx, |e| e.duplicar_escena(uid));
                     v.cerrar_hoja(cx);

@@ -189,6 +189,7 @@ impl Ventana {
                     .child(
                         div()
                             .id(("canal-mas", uid))
+                            .tooltip(con_nota(t("Efectos")))
                             .flex_none()
                             .p(px(3.))
                             .rounded(px(8.))
@@ -290,7 +291,7 @@ impl Ventana {
                         .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.elegir_diseno(Letrero::Biblia, x.clave))))
                 }))
                 .child(
-                    redondo("estilo-biblia", "ajustes")
+                    redondo("estilo-biblia", "ajustes", t("Cambiar el diseño"))
                         .size(px(32.))
                         .on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Estilo(Letrero::Biblia), cx))),
                 ),

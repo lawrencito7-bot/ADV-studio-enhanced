@@ -20,10 +20,10 @@ use crate::idioma::t;
 use crate::motor::{Aparato, Lugar, Motor};
 use crate::tf;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Canvas, Context, Div, ElementId, Entity, FocusHandle, FontWeight,
-    Hsla, Image, ImageFormat, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathPromptOptions, Pixels, Point, SharedString,
-    Stateful, TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, canvas, div, ease_out_quint, fill, hsla, img,
-    linear_color_stop, linear_gradient, point, prelude::*, px, rgb, size,
+    Animation, AnimationExt as _, AnyElement, AnyView, App, Bounds, BoxShadow, Canvas, Context, Div, ElementId, Entity, FocusHandle,
+    FontWeight, Hsla, Image, ImageFormat, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathPromptOptions, Pixels, Point,
+    SharedString, Stateful, TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, canvas, div, ease_out_quint, fill,
+    hsla, img, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, size,
 };
 use hojas::Hoja;
 use opciones::{Panel, Pestana};
@@ -114,6 +114,7 @@ struct Campos {
     color: Entity<Campo>,
 }
 
+const LETRA: &str = if cfg!(windows) { "Segoe UI Variable Text" } else { "Inter" };
 const REPOSO: Duration = Duration::from_millis(1200);
 const APAGADO: Duration = Duration::from_millis(600);
 const LUZ: f32 = 460.;
@@ -180,8 +181,32 @@ fn boton(id: impl Into<ElementId>, tono: Tono) -> Stateful<Div> {
         .active(move |s| s.bg(apretado))
 }
 
-fn redondo(id: impl Into<ElementId>, i: &'static str) -> Stateful<Div> {
-    boton(id, Tono::Vidrio).size(px(34.)).rounded(px(17.)).px_0().child(icono(i, blanco(0.95)))
+/// Botón de un solo icono. `nota` dice qué hace al pasar el mouse.
+fn redondo(id: impl Into<ElementId>, i: &'static str, nota: &'static str) -> Stateful<Div> {
+    boton(id, Tono::Vidrio).size(px(34.)).rounded(px(17.)).px_0().child(icono(i, blanco(0.95))).tooltip(con_nota(nota))
+}
+
+/// El letrero que aparece al dejar el mouse sobre un botón.
+struct Nota(&'static str);
+
+impl Render for Nota {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2()
+            .py_1()
+            .rounded(px(9.))
+            .border_1()
+            .border_color(blanco(0.25))
+            .bg(rgb(0x1c1c1e))
+            .text_color(blanco(0.95))
+            .text_size(px(12.))
+            .font_family(LETRA)
+            .child(self.0)
+    }
+}
+
+fn con_nota(x: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    move |_, cx| cx.new(|_| Nota(x)).into()
 }
 
 fn titulo(t: impl Into<SharedString>) -> Div {
@@ -740,8 +765,8 @@ impl Ventana {
             )
             .children(datos.map(|(d, mal)| div().flex_none().text_size(px(12.)).text_color(if mal { rojo() } else { gris() }).child(d)))
             .child(self.selector(cx))
-            .child(redondo("multiview", "cuadricula").on_click(cx.listener(|v, _, _, cx| v.abrir_multiview(cx))))
-            .child(redondo("ajustes", "ajustes").on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Ajustes, cx))))
+            .child(redondo("multiview", "cuadricula", "Multiview").on_click(cx.listener(|v, _, _, cx| v.abrir_multiview(cx))))
+            .child(redondo("ajustes", "ajustes", t("Ajustes")).on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Ajustes, cx))))
             .children(clips.map(|s| {
                 boton("clip", Tono::Vidrio)
                     .child(icono("clip", blanco(0.95)))
@@ -854,7 +879,7 @@ impl Render for Ventana {
             .bg(rgb(0x000000))
             .text_color(rgb(0xf4f4f5))
             .text_size(px(13.))
-            .font_family(if cfg!(windows) { "Segoe UI Variable Text" } else { "Inter" })
+            .font_family(LETRA)
             .on_key_down(cx.listener(Self::tecla))
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
                 if v.arrastre.is_some() {

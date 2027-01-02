@@ -386,7 +386,7 @@ impl Ventana {
                 fila()
                     .child(div().w(px(260.)).truncate().font_weight(FontWeight::SEMIBOLD).child(n))
                     .child(boton(("usar", i), Tono::Vidrio).child(t("Usar")).on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.usar_preajuste(&a)))))
-                    .child(redondo(("borrar-pre", i), "cerrar").size(px(32.)).on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.borrar_preajuste(&b)))))
+                    .child(redondo(("borrar-pre", i), "cerrar", t("Borrar")).size(px(32.)).on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.borrar_preajuste(&b)))))
             }))
     }
 

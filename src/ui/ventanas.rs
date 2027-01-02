@@ -192,7 +192,7 @@ impl Render for Vista {
             .size_full()
             .bg(rgb(0x000000))
             .text_color(rgb(0xf4f4f5))
-            .font_family(if cfg!(windows) { "Segoe UI Variable Text" } else { "Inter" })
+            .font_family(LETRA)
             .on_key_down(move |k: &KeyDownEvent, w, cx| match k.keystroke.key.as_str() {
                 "escape" => dueno.update(cx, |v, cx| v.cerrar_ventana(que, cx)),
                 "f11" => w.toggle_fullscreen(),

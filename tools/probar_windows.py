@@ -94,7 +94,7 @@ if correr("--prueba", carpeta, 120):
     revisar(audio == 1 and fuerza > 0.05, "no se grabó el audio que llegó por la red")
     revisar(capitulos is None or "Testimonio" in capitulos, "faltan los capítulos dentro del MP4")
     notas = video.with_suffix(".capitulos.txt")
-    print(notas.read_text(encoding="utf-8") if notas.exists() else "Sin archivo de capítulos")
+    print("Capítulos para YouTube:", notas.read_text(encoding="utf-8") if notas.exists() else "ninguno (el video es muy corto)")
     clips = list((carpeta / "clips").glob("*.mp4"))
     revisar(len(clips) == 1, "no se guardó el clip")
     for clip in clips:

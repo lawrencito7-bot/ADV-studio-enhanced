@@ -62,7 +62,11 @@ unsafe extern "C" fn del_motor(nivel: c_int, formato: *const c_char, valores: *m
     #[cfg(not(windows))]
     let _ = (formato, valores, &mut b);
     let n = b.iter().position(|c| *c == 0).unwrap_or(b.len());
-    anotar(&format!("{}{}", if nivel <= 200 { "! " } else { "" }, String::from_utf8_lossy(&b[..n])));
+    let texto = String::from_utf8_lossy(&b[..n]);
+    if texto.contains("without specifying a canvas") {
+        return; // lo repite por cada escena y no importa
+    }
+    anotar(&format!("{}{}", if nivel <= 200 { "! " } else { "" }, texto));
 }
 
 /// Desde aquí el motor escribe en el registro.

@@ -261,8 +261,8 @@ impl Ventana {
             }))
         };
         let nombre = c.nombre(&canal(n, "config/name")).unwrap_or_default();
-        let ir = |id: &'static str, ic: &'static str, m: usize, cx: &mut Cx| {
-            redondo(id, ic).size(px(28.)).on_click(cx.listener(move |v, _, _, cx| {
+        let ir = |id: &'static str, ic: &'static str, nota: &'static str, m: usize, cx: &mut Cx| {
+            redondo(id, ic, nota).size(px(28.)).on_click(cx.listener(move |v, _, _, cx| {
                 v.mesa.eq = Some(m);
                 if let Some(c) = &v.e.consola {
                     c.preguntar(&preguntas_eq(m));
@@ -275,9 +275,9 @@ impl Ventana {
                 v.mesa.eq = None;
                 cx.notify();
             })))
-            .child(ir("canal-menos", "izquierda", if n > 1 { n - 1 } else { CANALES }, cx))
+            .child(ir("canal-menos", "izquierda", t("Canal anterior"), if n > 1 { n - 1 } else { CANALES }, cx))
             .child(titulo(tf!("Canal {}  {}", n, nombre)))
-            .child(ir("canal-mas", "derecha", if n < CANALES { n + 1 } else { 1 }, cx))
+            .child(ir("canal-mas", "derecha", t("Canal siguiente"), if n < CANALES { n + 1 } else { 1 }, cx))
             .child(interruptor("eq-si", t("Ecualizador"), canal(n, "eq/on"), encendido, cx))
             .child(interruptor("hp-si", t("Corte de graves"), canal(n, "preamp/hpon"), graves, cx))
             .child(interruptor("eq-solo", "Solo", solo(n), en_solo, cx));

@@ -194,8 +194,8 @@ impl Ventana {
     }
 
     fn reproductor(&self, ancho: f32, cx: &mut Cx) -> impl IntoElement {
-        let (t, total, pausa) = self.e.reproductor().map_or((0., 0., true), |e| self.e.tiempo_video(e));
-        let parte = if total > 0. { (t / total).clamp(0., 1.) as f32 } else { 0. };
+        let (ahora, total, pausa) = self.e.reproductor().map_or((0., 0., true), |e| self.e.tiempo_video(e));
+        let parte = if total > 0. { (ahora / total).clamp(0., 1.) as f32 } else { 0. };
         div()
             .w(px(ancho))
             .h(px(32.))
@@ -204,10 +204,12 @@ impl Ventana {
             .items_center()
             .gap_2()
             .child(
-                redondo("reiniciar", "reiniciar").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.video_reiniciar()))),
+                redondo("reiniciar", "reiniciar", t("Volver al principio"))
+                    .size(px(32.))
+                    .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.video_reiniciar()))),
             )
             .child(
-                redondo("pausa", if pausa { "play" } else { "pausa" })
+                redondo("pausa", if pausa { "play" } else { "pausa" }, t("Reproducir o pausar"))
                     .size(px(32.))
                     .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.video_pausa()))),
             )
@@ -236,7 +238,7 @@ impl Ventana {
             )
             .child(div().flex_none().text_color(gris()).font_weight(FontWeight::SEMIBOLD).child(format!(
                 "{} / {}",
-                minutos(t),
+                minutos(ahora),
                 minutos(total)
             )))
     }
@@ -251,7 +253,7 @@ impl Ventana {
             .flex_col()
             .gap_2()
             .child(div().flex().flex_none().items_center().justify_between().child(titulo(t("Escenas"))).child(
-                redondo("nueva-escena", "mas").on_click(cx.listener(|v, _, _, cx| {
+                redondo("nueva-escena", "mas", t("Nueva escena")).on_click(cx.listener(|v, _, _, cx| {
                     v.hacer(cx, |e| {
                         let n = e.nueva_escena("");
                         e.ver(n);
@@ -286,6 +288,7 @@ impl Ventana {
                         .child(
                             div()
                                 .id(("escena-mas", uid))
+                                .tooltip(con_nota(t("Opciones")))
                                 .flex_none()
                                 .p(px(3.))
                                 .rounded(px(8.))
@@ -344,6 +347,7 @@ impl Ventana {
                                 .child(
                                     div()
                                         .id(("input-mas", uid))
+                                        .tooltip(con_nota(t("Opciones")))
                                         .flex_none()
                                         .p(px(3.))
                                         .rounded(px(8.))
@@ -443,7 +447,14 @@ impl Ventana {
                             .overflow_x_scroll()
                             .flex()
                             .gap(px(6.))
-                            .when(vacio, |d| d.text_color(gris()).child(t("Aquí aparecen los micrófonos y el audio de las cámaras.")))
+                            .when(vacio, |d| {
+                                d.child(
+                                    div()
+                                        .w(px(200.))
+                                        .text_color(gris())
+                                        .child(t("Aquí aparecen los micrófonos y el audio de las cámaras.")),
+                                )
+                            })
                             .children(canales.into_iter().map(|e| self.canal_chico(e, cx))),
                     )
                     .child(
@@ -603,7 +614,7 @@ impl Ventana {
                             .on_click(cx.listener(|v, _, _, cx| v.titulo_o_nada(cx))),
                     )
                     .child(
-                        redondo("estilo-titulo", "ajustes")
+                        redondo("estilo-titulo", "ajustes", t("Cambiar el diseño"))
                             .size(px(32.))
                             .on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Estilo(Letrero::Titulo), cx))),
                     ),

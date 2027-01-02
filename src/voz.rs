@@ -355,13 +355,15 @@ impl Oido for Reconocedor {
 }
 
 fn trabajar(mut r: impl Oido, audio: &Receiver<Vec<f32>>, tx: &Sender<Evento>, parar: &AtomicBool, sens: &AtomicU32) {
+    const ESPERA: Duration = Duration::from_millis(200);
     let (mut muestreo, mut junto) = (Muestreo::nuevo(48_000), Vec::new());
     let mut antes: VecDeque<Vec<i16>> = VecDeque::new();
     let (mut despierto, mut callado, mut ultimo) = (false, 0., String::new());
     while !parar.load(Ordering::Relaxed) {
-        match audio.recv_timeout(Duration::from_millis(200)) {
+        match audio.recv_timeout(ESPERA) {
             Ok(x) => muestreo.pasar(&x, ganancia(sens.load(Ordering::Relaxed)), &mut junto),
-            Err(RecvTimeoutError::Timeout) => continue,
+            // Un video que termina o un audio por la red que se corta dejan de mandar: también es silencio.
+            Err(RecvTimeoutError::Timeout) => junto.resize(junto.len() + (ESPERA.as_secs_f32() * HZ as f32) as usize, 0),
             Err(RecvTimeoutError::Disconnected) => break,
         }
         if junto.len() < TROZO {
@@ -523,6 +525,16 @@ mod tests {
         let n = oidos.lock().unwrap().len();
         assert!((ANTES + 3..=ANTES + 3 + 15).contains(&n), "oyó {n} trozos de 43");
         assert!(v.contains(&Evento::Listo) && v.iter().any(|e| matches!(e, Evento::Frase { .. })));
+    }
+
+    #[test]
+    fn si_el_sonido_se_corta_la_frase_igual_termina() {
+        let (tx, rx) = sync_channel(10);
+        let e = Escucha::con(rx, 1, 50, move || Ok(Falso(Arc::default())));
+        (0..3).for_each(|_| tx.send(vec![0.5; 2880]).unwrap()); // y después nada, sin cerrar el canal
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(e.eventos().iter().any(|e| matches!(e, Evento::Frase { .. })));
+        drop(tx);
     }
 
     #[test]

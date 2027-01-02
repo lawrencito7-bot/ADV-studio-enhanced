@@ -221,12 +221,12 @@ impl Ventana {
                         fila().flex_1().min_w_0().children(l.iter().enumerate().map(|x| elegir(x, cx)).collect::<Vec<_>>()).when(
                             abierta,
                             |d| {
-                                d.child(redondo(SharedString::from(format!("cerrar-{n2}")), "arriba").size(px(30.)).on_click(cx.listener(
-                                    |v, _, _, cx| {
+                                d.child(redondo(SharedString::from(format!("cerrar-{n2}")), "arriba", t("Cerrar")).size(px(30.)).on_click(
+                                    cx.listener(|v, _, _, cx| {
                                         v.panel.iter_mut().for_each(|p| p.abierta = None);
                                         cx.notify();
-                                    },
-                                )))
+                                    }),
+                                ))
                             },
                         ),
                     )
@@ -409,18 +409,18 @@ impl Ventana {
                 .child(
                     div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).when(!si, |d| d.text_color(gris())).child(nombre),
                 )
-                .child(redondo(("filtro-si", n), if si { "ojo" } else { "ojo-no" }).size(px(28.)).on_click(cx.listener(
-                    move |v, _, _, cx| {
+                .child(redondo(("filtro-si", n), if si { "ojo" } else { "ojo-no" }, t("Encender o apagar")).size(px(28.)).on_click(
+                    cx.listener(move |v, _, _, cx| {
                         cx.stop_propagation();
                         v.hacer(cx, |e| e.encender_filtro(uid, n, !si))
-                    },
-                )))
-                .child(redondo(("filtro-sube", n), "arriba").size(px(28.)).on_click(cx.listener(move |v, _, _, cx| {
+                    }),
+                ))
+                .child(redondo(("filtro-sube", n), "arriba", t("Aplicar antes")).size(px(28.)).on_click(cx.listener(move |v, _, _, cx| {
                     cx.stop_propagation();
                     v.panel = None;
                     v.hacer(cx, |e| e.subir_filtro(uid, n))
                 })))
-                .child(redondo(("filtro-fuera", n), "cerrar").size(px(28.)).on_click(cx.listener(move |v, _, _, cx| {
+                .child(redondo(("filtro-fuera", n), "cerrar", t("Quitar")).size(px(28.)).on_click(cx.listener(move |v, _, _, cx| {
                     cx.stop_propagation();
                     v.panel = None;
                     v.hacer(cx, |e| e.quitar_filtro(uid, n))
