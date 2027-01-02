@@ -275,6 +275,8 @@ pub struct Estudio {
     siguiente: u32,
     guarda: bool,
     sucio: Option<Instant>,
+    /// Última vez que se miró cuánto espacio queda en el disco.
+    disco: Instant,
     demo: Option<Demo>,
 }
 
@@ -397,6 +399,7 @@ impl Estudio {
             siguiente: 1,
             guarda,
             sucio: None,
+            disco: Instant::now(),
             demo,
         };
         e.restaurar(&g.inputs);
@@ -1092,6 +1095,7 @@ impl Estudio {
         pintar |= self.atender_lista();
         pintar |= self.atender_voz();
         pintar |= self.atender_remoto();
+        pintar |= self.vigilar();
         let aviso = self.motor.as_mut().and_then(Motor::revisar);
         match aviso {
             Some(Aviso::Guardada(r)) => {
@@ -1108,6 +1112,24 @@ impl Estudio {
         }
         self.atender_clips();
         true
+    }
+
+    /// Avisa si se acaba el disco o si la tarjeta gráfica no pudo codificar.
+    fn vigilar(&mut self) -> bool {
+        const POCO: f64 = 3.0;
+        if self.motor.as_mut().is_some_and(|m| std::mem::take(&mut m.sin_gpu)) {
+            self.avisar(t("La tarjeta gráfica no pudo con el video. Se está usando el procesador"), true);
+            return true;
+        }
+        if self.grabando().is_none() || self.disco.elapsed() < Duration::from_secs(20) {
+            return false;
+        }
+        self.disco = Instant::now();
+        let gb = crate::config::espacio_libre(&self.cfg.carpeta).map(|b| b as f64 / 1e9).filter(|g| *g < POCO);
+        if let Some(g) = gb {
+            self.avisar(tf!("Queda poco espacio para grabar: {} GB", format!("{g:.1}")), true);
+        }
+        gb.is_some()
     }
 
     // -- guardar y recuperar ---------------------------------------------------------------------------

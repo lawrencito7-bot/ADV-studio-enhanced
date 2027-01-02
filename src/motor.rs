@@ -192,6 +192,8 @@ pub struct Motor {
     /// Los últimos segundos, siempre en memoria, para guardar clips.
     repeticion: Option<Salida>,
     clip_pedido: Option<(Instant, String)>,
+    /// La tarjeta gráfica no pudo codificar y se está usando el procesador.
+    pub sin_gpu: bool,
     /// Medidores de Master, A y B.
     pub mezclas: Vec<Medidor>,
     contador: u32,
@@ -266,6 +268,7 @@ impl Motor {
                 transmision: None,
                 repeticion: None,
                 clip_pedido: None,
+                sin_gpu: false,
                 mezclas: Vec::new(),
                 contador: 0,
             };
@@ -705,6 +708,20 @@ impl Motor {
         }
     }
 
+    /// Prepara el codificador y arranca una salida. Si la tarjeta gráfica no puede, sigue con el procesador.
+    fn con_codificador(&mut self, bus: usize, salida: impl Fn(&mut Self) -> Result<Salida, String>) -> Result<Salida, String> {
+        self.codificar(bus)?;
+        let mut r = salida(self);
+        if r.is_err() && self.cfg.gpu && !self.ocupado() {
+            self.soltar_codificadores();
+            self.cfg.gpu = false;
+            r = self.codificar(bus).and_then(|()| salida(self));
+            self.cfg.gpu = true;
+            self.sin_gpu = r.is_ok();
+        }
+        r.inspect_err(|_| self.soltar_codificadores())
+    }
+
     pub fn grabar(&mut self, ruta: PathBuf) -> Result<(), String> {
         if self.grabacion.is_some() {
             return Err(t("La grabación anterior todavía se está guardando.").into());
@@ -713,9 +730,9 @@ impl Motor {
             std::fs::create_dir_all(c).map_err(|e| tf!("No se pudo crear {}: {}", c.display(), e))?;
         }
         let bus = self.bus("rec_bus");
-        self.codificar(bus)?;
-        let r = self.arrancar("mp4_output", "adv_rec", &json!({"path": ruta.to_string_lossy()}), bus, null_mut(), ruta);
-        self.grabacion = r.inspect_err(|_| self.soltar_codificadores())?.into();
+        let ajustes = json!({"path": ruta.to_string_lossy()});
+        let s = self.con_codificador(bus, |m| m.arrancar("mp4_output", "adv_rec", &ajustes, bus, null_mut(), ruta.clone()))?;
+        self.grabacion = Some(s);
         Ok(())
     }
 
@@ -726,11 +743,12 @@ impl Motor {
         let (url, clave) = (self.cfg.servidor.trim().to_string(), self.cfg.clave.trim().to_string());
         let tipo = tipo_de_salida(&url, &clave)?;
         let bus = self.bus("stream_bus");
-        self.codificar(bus)?;
         let d = Datos::nuevo(self.api, &json!({"server": url, "key": clave}));
-        let servicio = unsafe { (self.api.obs_service_create)(c"rtmp_custom".as_ptr(), c"adv_service".as_ptr(), d.1, null_mut()) };
-        let r = self.arrancar(tipo, "adv_stream", &json!({}), bus, servicio, PathBuf::new());
-        self.transmision = r.inspect_err(|_| self.soltar_codificadores())?.into();
+        let s = self.con_codificador(bus, |m| {
+            let servicio = unsafe { (m.api.obs_service_create)(c"rtmp_custom".as_ptr(), c"adv_service".as_ptr(), d.1, null_mut()) };
+            m.arrancar(tipo, "adv_stream", &json!({}), bus, servicio, PathBuf::new())
+        })?;
+        self.transmision = Some(s);
         Ok(())
     }
 
@@ -743,13 +761,12 @@ impl Motor {
         }
         std::fs::create_dir_all(carpeta).map_err(|e| tf!("No se pudo crear {}: {}", carpeta.display(), e))?;
         let bus = self.bus("rec_bus");
-        self.codificar(bus)?;
         // De sobra para los segundos pedidos: el límite de memoria solo protege de un error.
         let mb = (self.cfg.video_kbps + self.cfg.audio_kbps) * i64::from(segundos) / 8000 * 2 + 64;
         let ajustes = json!({"directory": carpeta.to_string_lossy().replace('\\', "/"), "format": "clip-%CCYY-%MM-%DD_%hh-%mm-%ss",
                              "extension": "mp4", "allow_spaces": true, "max_time_sec": segundos, "max_size_mb": mb});
-        let r = self.arrancar("replay_buffer", "adv_clips", &ajustes, bus, null_mut(), PathBuf::new());
-        self.repeticion = Some(r.inspect_err(|_| self.soltar_codificadores())?);
+        let s = self.con_codificador(bus, |m| m.arrancar("replay_buffer", "adv_clips", &ajustes, bus, null_mut(), PathBuf::new()))?;
+        self.repeticion = Some(s);
         Ok(())
     }
 

@@ -428,3 +428,5 @@ Para esperar a que se conecten contigo: srt://0.0.0.0:9000?mode=listener	To wait
 Volver a conectar	Reconnect
 Conectando de nuevo	Reconnecting
 sin señal	no signal
+La tarjeta gráfica no pudo con el video. Se está usando el procesador	The graphics card could not handle the video. Using the processor instead
+Queda poco espacio para grabar: {} GB	Running out of space to record: {} GB

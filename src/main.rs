@@ -46,6 +46,27 @@ pub fn despierta(si: bool) {
     let _ = si;
 }
 
+/// Dos ventanas abiertas pelearían por las cámaras y los ajustes: la segunda solo trae al frente a la primera.
+fn primera() -> bool {
+    #[cfg(windows)]
+    // SAFETY: los textos terminan en cero; el candado se suelta solo al cerrar el programa.
+    unsafe {
+        use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+        use windows_sys::Win32::System::Threading::CreateMutexW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow};
+        CreateMutexW(std::ptr::null(), 0, windows_sys::w!("ADV-Studio-Rust"));
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let v = FindWindowW(std::ptr::null(), windows_sys::w!("ADV Studio"));
+            if IsIconic(v) != 0 {
+                ShowWindow(v, SW_RESTORE);
+            }
+            SetForegroundWindow(v);
+            return false;
+        }
+    }
+    true
+}
+
 fn main() {
     registro::empezar();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -53,6 +74,9 @@ fn main() {
         && modo.starts_with("--prueba")
     {
         std::process::exit(prueba::correr(modo, ruta.into()));
+    }
+    if !primera() {
+        return;
     }
     idioma::usar(if args.iter().any(|a| a == "--english") { true } else { idioma::sistema_en_ingles() });
     ui::abrir(ui::Opciones { muestra: args.iter().any(|a| a == "--muestra"), colores: args.iter().any(|a| a == "--colores") });

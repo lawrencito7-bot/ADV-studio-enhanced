@@ -67,6 +67,27 @@ fn archivo() -> PathBuf {
     carpeta_datos().join("config.json")
 }
 
+fn respaldo(r: &Path) -> PathBuf {
+    r.with_extension("anterior.json")
+}
+
+/// Espacio libre del disco donde está una carpeta, en bytes.
+pub fn espacio_libre(carpeta: &Path) -> Option<u64> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        let (r, mut libre) = (carpeta.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>(), 0);
+        let nada = std::ptr::null_mut();
+        // SAFETY: `r` termina en cero y vive durante la llamada.
+        (unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(r.as_ptr(), &mut libre, nada, nada) } != 0).then_some(libre)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = carpeta;
+        None
+    }
+}
+
 /// Donde guarda sus cosas el ADV Studio en Python.
 pub fn carpeta_python() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|b| PathBuf::from(b).join("ADV-Transmiter-Studio"))
@@ -76,7 +97,7 @@ impl Guardado {
     /// Lo propio si existe; si no, lo del ADV Studio actual; si no, lo de fábrica.
     pub fn cargar() -> Self {
         let python = carpeta_python().unwrap_or_else(|| casa().join(".adv-transmiter-studio"));
-        Self::de(&[archivo(), python.join("config.json")])
+        Self::de(&[archivo(), respaldo(&archivo()), python.join("config.json")])
     }
 
     fn de(rutas: &[PathBuf]) -> Self {
@@ -145,6 +166,8 @@ impl Guardado {
         }
         let tmp = ruta.with_extension("tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(&self.a_json())?)?;
+        // El anterior queda de respaldo, por si este se daña.
+        let _ = std::fs::copy(ruta, respaldo(ruta));
         std::fs::rename(tmp, ruta)
     }
 }
@@ -204,7 +227,13 @@ mod tests {
         g.cfg.fps = 25;
         g.guardar_en(&propio).unwrap();
         assert_eq!(Guardado::de(&[propio, python.clone()]).cfg.fps, 25);
-        assert_eq!(std::fs::read_to_string(python).unwrap(), VIEJO);
+        assert_eq!(std::fs::read_to_string(&python).unwrap(), VIEJO);
+        // Si el archivo se daña, se recupera lo de la vez anterior.
+        let propio = d.join("rust/config.json");
+        g.cfg.fps = 50;
+        g.guardar_en(&propio).unwrap();
+        std::fs::write(&propio, "{dañado").unwrap();
+        assert_eq!(Guardado::de(&[propio.clone(), respaldo(&propio), python]).cfg.fps, 25);
         std::fs::remove_dir_all(d).unwrap();
     }
 }
