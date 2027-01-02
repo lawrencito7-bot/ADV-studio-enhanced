@@ -45,6 +45,12 @@ impl Ventana {
             Hoja::Ajustes => {
                 poner(&self.campos.servidor, &self.e.cfg.servidor, cx);
                 poner(&self.campos.clave, &self.e.cfg.clave, cx);
+                poner(
+                    &self.campos.servidor2,
+                    self.e.cfg.otro("stream2_url").as_str().unwrap_or("rtmps://live-api-s.facebook.com:443/rtmp/"),
+                    cx,
+                );
+                poner(&self.campos.clave2, self.e.cfg.otro("stream2_key").as_str().unwrap_or_default(), cx);
                 poner(&self.campos.pin, &self.e.pin(), cx);
                 poner(&self.campos.puerto, &self.e.puerto_remoto().to_string(), cx);
             }

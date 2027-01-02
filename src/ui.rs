@@ -103,6 +103,8 @@ struct Campos {
     cargo: Entity<Campo>,
     servidor: Entity<Campo>,
     clave: Entity<Campo>,
+    servidor2: Entity<Campo>,
+    clave2: Entity<Campo>,
     libro: Entity<Campo>,
     cita: Entity<Campo>,
     /// Nombre de una marca, de un preajuste...
@@ -312,6 +314,8 @@ impl Ventana {
             cargo: campo(t("Cargo o tema"), false, cx),
             servidor: campo("rtmp://servidor/app", false, cx),
             clave: campo(t("Clave de transmisión"), true, cx),
+            servidor2: campo("rtmp://servidor/app", false, cx),
+            clave2: campo(t("Clave de transmisión"), true, cx),
             libro: campo(t("Buscar libro"), false, cx),
             cita: campo("Juan 3:16", false, cx),
             marca: campo(t("Nombre del momento"), false, cx),

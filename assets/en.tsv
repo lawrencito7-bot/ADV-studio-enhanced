@@ -447,3 +447,8 @@ Nueva escena	New scene
 Canal anterior	Previous channel
 Canal siguiente	Next channel
 Subir en la lista	Move up the list
+Uno de los dos destinos se cortó y el otro sigue. {}	One of the two destinations dropped and the other one continues. {}
+Transmitiendo a un solo destino. El otro no arrancó: {}	Streaming to only one destination. The other did not start: {}
+Segundo destino	Second destination
+Transmitir a dos lugares a la vez	Stream to two places at once
+Con dos destinos tu internet tiene que subir el doble.	Two destinations need twice the upload speed.

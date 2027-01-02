@@ -1,5 +1,6 @@
 """Prueba el programa ya armado en Windows: graba de verdad, escucha una voz y maneja la ventana desde la red.
-Uso: python tools/probar_windows.py carpeta_del_programa carpeta_de_resultados [audio_con_un_versículo.wav]"""
+Uso: python tools/probar_windows.py carpeta_del_programa carpeta_de_resultados [audio_con_un_versículo.wav]
+Con mediamtx.exe en la carpeta mediamtx también prueba a transmitir."""
 import base64
 import ctypes
 import io
@@ -108,7 +109,38 @@ parar.set()
 if len(sys.argv) > 3:
     correr("--prueba-voz", Path(sys.argv[3]).resolve(), 240)
 
-# 3. La ventana: que los videos se vean encima de la interfaz y que obedezca al celular.
+# 3. Transmitir a dos servidores a la vez (RTMP y SRT) y recibirlo del otro lado.
+servidor = Path("mediamtx/mediamtx.exe").resolve()
+if servidor.exists():
+    with open(res / "mediamtx.txt", "w") as nota:
+        m = subprocess.Popen([str(servidor)], cwd=servidor.parent, stdout=nota, stderr=nota)
+    recibido = {}
+
+    def recibir(nombre):
+        fin = time.time() + 40
+        while time.time() < fin and nombre not in recibido:
+            try:
+                with av.open(f"rtsp://127.0.0.1:8554/{nombre}", options={"rtsp_transport": "tcp"}, timeout=5) as c:
+                    for i, f in enumerate(c.decode(video=0)):
+                        if i == 30:
+                            im = f.to_image()
+                            recibido[nombre] = (im.size, im.getpixel((300, 300)), len(c.streams.audio))
+                            break
+            except Exception:  # noqa: BLE001 - todavía no llega
+                time.sleep(0.5)
+
+    hilos = [threading.Thread(target=recibir, args=(n,), daemon=True) for n in ("live/uno", "dos")]
+    [h.start() for h in hilos]
+    carpeta = res / "transmitir"
+    carpeta.mkdir(exist_ok=True)
+    correr("--prueba-transmitir", carpeta, 90)
+    [h.join(5) for h in hilos]
+    print("Recibido en los servidores:", recibido)
+    for n in ("live/uno", "dos"):
+        revisar(n in recibido and cerca(recibido[n][1], AZUL) and recibido[n][2] == 1, f"no llegó la transmisión a {n}")
+    m.kill()
+
+# 4. La ventana: que los videos se vean encima de la interfaz y que obedezca al celular.
 p = subprocess.Popen([str(exe), "--colores"])
 time.sleep(12)
 

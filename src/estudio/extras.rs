@@ -311,7 +311,9 @@ impl Estudio {
         self.cfg.poner_otro("clip_always", siempre.into());
         self.cambio();
         if cambia && let Some(m) = &mut self.motor {
-            m.parar_repeticion(); // `atender_clips` la vuelve a encender con la medida nueva
+            m.parar_repeticion();
+            self.reponer_clips = true;
+            return;
         }
         self.atender_clips();
     }

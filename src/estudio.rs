@@ -275,6 +275,8 @@ pub struct Estudio {
     siguiente: u32,
     guarda: bool,
     sucio: Option<Instant>,
+    /// Cambió la medida de los clips: hay que volver a encenderlos en cuanto cierren.
+    reponer_clips: bool,
     /// Última vez que se miró cuánto espacio queda en el disco.
     disco: Instant,
     demo: Option<Demo>,
@@ -399,6 +401,7 @@ impl Estudio {
             siguiente: 1,
             guarda,
             sucio: None,
+            reponer_clips: false,
             disco: Instant::now(),
             demo,
         };
@@ -1072,9 +1075,13 @@ impl Estudio {
             return self.empezar_momentos(false);
         };
         m.cfg = ajustes_en_uso(&m.cfg, &self.cfg);
-        match m.transmitir() {
-            Ok(()) => {
-                self.avisar(t("Conectando con el servidor"), false);
+        let destinos = self.cfg.destinos();
+        match m.transmitir(&destinos) {
+            Ok(problemas) => {
+                match problemas.first() {
+                    Some(e) => self.avisar(tf!("Transmitiendo a un solo destino. El otro no arrancó: {}", e), true),
+                    None => self.avisar(t("Conectando con el servidor"), false),
+                }
                 self.empezar_momentos(false);
             }
             Err(e) => self.avisar(e, true),
@@ -1103,6 +1110,10 @@ impl Estudio {
         pintar |= self.atender_voz();
         pintar |= self.atender_remoto();
         pintar |= self.vigilar();
+        if self.reponer_clips && !self.motor.as_ref().is_some_and(Motor::repeticion_ocupada) {
+            self.reponer_clips = false;
+            self.atender_clips();
+        }
         let aviso = self.motor.as_mut().and_then(Motor::revisar);
         match aviso {
             Some(Aviso::Guardada(r)) => {

@@ -56,6 +56,8 @@ fn enumerar(f: unsafe extern "C" fn(usize, *mut *const c_char) -> bool) -> HashS
     v
 }
 
+/// A cuántos servidores se puede transmitir a la vez.
+const DESTINOS: usize = 2;
 /// Mezclas de audio: Master, A y B.
 pub const BUSES: usize = 3;
 /// Overlays, en los canales de video 40 a 47: encima de lo que está en vivo.
@@ -168,7 +170,7 @@ pub enum Aviso {
 #[derive(Clone, Copy)]
 enum Cual {
     Grabacion,
-    Transmision,
+    Transmision(usize),
     Repeticion,
 }
 
@@ -188,7 +190,8 @@ pub struct Motor {
     video: Obj,
     audios: [Obj; BUSES],
     grabacion: Option<Salida>,
-    transmision: Option<Salida>,
+    /// A uno o dos servidores a la vez, con el mismo video ya codificado.
+    transmisiones: [Option<Salida>; DESTINOS],
     /// Los últimos segundos, siempre en memoria, para guardar clips.
     repeticion: Option<Salida>,
     clip_pedido: Option<(Instant, String)>,
@@ -265,7 +268,7 @@ impl Motor {
                 video: null_mut(),
                 audios: [null_mut(); BUSES],
                 grabacion: None,
-                transmision: None,
+                transmisiones: [None, None],
                 repeticion: None,
                 clip_pedido: None,
                 sin_gpu: false,
@@ -736,20 +739,32 @@ impl Motor {
         Ok(())
     }
 
-    pub fn transmitir(&mut self) -> Result<(), String> {
-        if self.transmision.is_some() {
+    /// Empieza a transmitir a uno o dos servidores (dirección y clave). Devuelve los problemas de los que no arrancaron;
+    /// falla solo si no arrancó ninguno.
+    pub fn transmitir(&mut self, destinos: &[(String, String)]) -> Result<Vec<String>, String> {
+        if self.transmisiones.iter().any(Option::is_some) {
             return Err(t("La transmisión anterior todavía se está cerrando.").into());
         }
-        let (url, clave) = (self.cfg.servidor.trim().to_string(), self.cfg.clave.trim().to_string());
-        let tipo = tipo_de_salida(&url, &clave)?;
         let bus = self.bus("stream_bus");
-        let d = Datos::nuevo(self.api, &json!({"server": url, "key": clave}));
-        let s = self.con_codificador(bus, |m| {
-            let servicio = unsafe { (m.api.obs_service_create)(c"rtmp_custom".as_ptr(), c"adv_service".as_ptr(), d.1, null_mut()) };
-            m.arrancar(tipo, "adv_stream", &json!({}), bus, servicio, PathBuf::new())
-        })?;
-        self.transmision = Some(s);
-        Ok(())
+        let mut problemas = Vec::new();
+        for (n, (url, clave)) in destinos.iter().take(DESTINOS).enumerate() {
+            let (url, clave) = (url.trim(), clave.trim());
+            let r = tipo_de_salida(url, clave).and_then(|tipo| {
+                let d = Datos::nuevo(self.api, &json!({"server": url, "key": clave}));
+                self.con_codificador(bus, |m| {
+                    let servicio = unsafe { (m.api.obs_service_create)(c"rtmp_custom".as_ptr(), c"adv_service".as_ptr(), d.1, null_mut()) };
+                    m.arrancar(tipo, "adv_stream", &json!({}), bus, servicio, PathBuf::new())
+                })
+            });
+            match r {
+                Ok(s) => self.transmisiones[n] = Some(s),
+                Err(e) => problemas.push(e),
+            }
+        }
+        if self.transmitiendo().is_none() {
+            return Err(problemas.into_iter().next().unwrap_or_default());
+        }
+        Ok(problemas)
     }
 
     // -- clips y capítulos ---------------------------------------------------------
@@ -772,6 +787,11 @@ impl Motor {
 
     pub fn parar_repeticion(&mut self) {
         Self::parar(self.api, &mut self.repeticion);
+    }
+
+    /// `true` mientras la memoria de clips está encendida o terminando de cerrar.
+    pub fn repeticion_ocupada(&self) -> bool {
+        self.repeticion.is_some()
     }
 
     /// Desde cuándo hay segundos guardados.
@@ -831,14 +851,18 @@ impl Motor {
         }
     }
 
-    /// (cuadros enviados, perdidos, congestión de 0 a 1, reconectando) de la transmisión.
+    /// (cuadros enviados, perdidos, congestión de 0 a 1, reconectando) de la transmisión que va peor.
     pub fn salud(&self) -> Option<(i32, i32, f64, bool)> {
-        let t = self.transmision.as_ref()?.obj;
         let a = self.api;
-        unsafe {
-            let (total, perdidos) = ((a.obs_output_get_total_frames)(t), (a.obs_output_get_frames_dropped)(t));
-            Some((total, perdidos, (a.obs_output_get_congestion)(t), (a.obs_output_reconnecting)(t)))
-        }
+        let una = |s: &Salida| unsafe {
+            let (total, perdidos) = ((a.obs_output_get_total_frames)(s.obj), (a.obs_output_get_frames_dropped)(s.obj));
+            (total, perdidos, (a.obs_output_get_congestion)(s.obj), (a.obs_output_reconnecting)(s.obj))
+        };
+        self.transmisiones
+            .iter()
+            .flatten()
+            .map(una)
+            .max_by(|x, y| (x.3, x.1, x.2).partial_cmp(&(y.3, y.1, y.2)).unwrap_or(std::cmp::Ordering::Equal))
     }
 
     fn parar(api: &Api, s: &mut Option<Salida>) {
@@ -854,7 +878,7 @@ impl Motor {
     }
 
     pub fn parar_transmision(&mut self) {
-        Self::parar(self.api, &mut self.transmision);
+        self.transmisiones.iter_mut().for_each(|s| Self::parar(self.api, s));
     }
 
     pub fn grabando(&self) -> Option<Duration> {
@@ -862,7 +886,7 @@ impl Motor {
     }
 
     pub fn transmitiendo(&self) -> Option<Duration> {
-        self.transmision.as_ref().filter(|g| g.cerrando.is_none()).map(|g| g.desde.elapsed())
+        self.transmisiones.iter().flatten().filter(|g| g.cerrando.is_none()).map(|g| g.desde.elapsed()).max()
     }
 
     pub fn cerrando_archivo(&self) -> bool {
@@ -870,7 +894,7 @@ impl Motor {
     }
 
     pub fn ocupado(&self) -> bool {
-        self.grabacion.is_some() || self.transmision.is_some() || self.repeticion.is_some()
+        self.grabacion.is_some() || self.transmisiones.iter().any(Option::is_some) || self.repeticion.is_some()
     }
 
     /// Si la salida ya terminó, la suelta y dice si terminó bien (`Ok`) o por qué no.
@@ -878,7 +902,7 @@ impl Motor {
         let a = self.api;
         let hueco = match cual {
             Cual::Grabacion => &mut self.grabacion,
-            Cual::Transmision => &mut self.transmision,
+            Cual::Transmision(n) => &mut self.transmisiones[n],
             Cual::Repeticion => &mut self.repeticion,
         };
         let s = hueco.as_ref()?;
@@ -913,14 +937,20 @@ impl Motor {
         if let Some(a) = self.clip_listo() {
             return Some(a);
         }
-        let (_, r) = self.terminada(Cual::Transmision)?;
-        Some(match r {
-            Ok(()) => Aviso::TransmisionTerminada,
-            Err(e) if e.is_empty() => {
-                Aviso::TransmisionCortada(t("No se pudo transmitir. Revisa el internet, el servidor y la clave").into())
-            }
-            Err(e) => Aviso::TransmisionCortada(tf!("No se pudo transmitir: {}", e)),
-        })
+        for n in 0..DESTINOS {
+            let Some((_, r)) = self.terminada(Cual::Transmision(n)) else { continue };
+            let sigue = self.transmisiones.iter().any(Option::is_some);
+            return match r {
+                Ok(()) if sigue => None, // falta que cierre la otra
+                Ok(()) => Some(Aviso::TransmisionTerminada),
+                Err(e) if sigue => Some(Aviso::TransmisionCortada(tf!("Uno de los dos destinos se cortó y el otro sigue. {}", e))),
+                Err(e) if e.is_empty() => {
+                    Some(Aviso::TransmisionCortada(t("No se pudo transmitir. Revisa el internet, el servidor y la clave").into()))
+                }
+                Err(e) => Some(Aviso::TransmisionCortada(tf!("No se pudo transmitir: {}", e))),
+            };
+        }
+        None
     }
 
     /// Cierra la grabación y la transmisión y espera a que terminen.

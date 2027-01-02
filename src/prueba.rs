@@ -83,6 +83,24 @@ pub fn grabar(carpeta: &Path) -> Result<String, String> {
     ))
 }
 
+/// Transmite a la vez por RTMP y por SRT a un servidor de la propia PC.
+pub fn transmitir(carpeta: &Path) -> Result<String, String> {
+    let mut e = empezar(carpeta)?;
+    colores(&mut e);
+    (e.cfg.servidor, e.cfg.clave) = ("rtmp://127.0.0.1:1935/live".into(), "uno".into());
+    e.cfg.poner_otro("stream2_on", true.into());
+    e.cfg.poner_otro("stream2_url", "srt://127.0.0.1:8890?streamid=publish:dos".into());
+    esperar(&mut e, 1.0)?;
+    e.transmitir();
+    esperar(&mut e, 15.0)?;
+    let (al_aire, salud) = (e.transmitiendo(), e.motor.as_ref().and_then(Motor::salud));
+    e.parar_transmision();
+    esperar(&mut e, 4.0)?;
+    let fin = e.mensaje.0.clone();
+    e.apagar();
+    Ok(format!("Al aire: {al_aire:?}\nCuadros, perdidos, congestión, reconectando: {salud:?}\n{fin}"))
+}
+
 /// Escucha un audio con alguien citando un versículo y espera que lo sugiera. Descarga el modelo de verdad.
 pub fn voz(audio: &Path) -> Result<String, String> {
     let mut e = empezar(&std::env::temp_dir())?;
@@ -125,7 +143,11 @@ pub fn voz(audio: &Path) -> Result<String, String> {
 
 /// Corre la prueba pedida y deja el resultado en un archivo (en Windows el programa no tiene consola).
 pub fn correr(modo: &str, ruta: PathBuf) -> i32 {
-    let r = if modo == "--prueba" { grabar(&ruta) } else { voz(&ruta) };
+    let r = match modo {
+        "--prueba-voz" => voz(&ruta),
+        "--prueba-transmitir" => transmitir(&ruta),
+        _ => grabar(&ruta),
+    };
     let (texto, codigo) = match r {
         Ok(t) => (t, 0),
         Err(t) => (format!("ERROR: {t}"), 1),

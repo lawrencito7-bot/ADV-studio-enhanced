@@ -122,24 +122,50 @@ impl Ventana {
     }
 
     fn aj_transmision(&self, cx: &mut Cx) -> Div {
-        let servidor = self.texto(&self.campos.servidor, cx);
-        columna(460.)
-            .child(rotulo(t("Dónde transmites")))
-            .child(fila().children(SERVIDORES.map(|(n, s)| {
-                opcion(n, n, servidor == s).on_click(cx.listener(move |v, _, _, cx| {
-                    v.campos.servidor.update(cx, |c, cx| c.poner(s, cx));
-                    cx.notify();
-                }))
-            })))
-            .child(self.campos.servidor.clone())
-            .child(rotulo(t("Clave de transmisión")))
-            .child(self.campos.clave.clone())
-            .child(fila().child(boton("guardar-transmision", Tono::Claro).child(t("Guardar")).on_click(cx.listener(move |v, _, _, cx| {
-                let (s, k) = (v.texto(&v.campos.servidor, cx), v.texto(&v.campos.clave, cx));
-                v.e.avisar(t("Ajustes de transmisión guardados"), false);
-                cambiar(v, cx, &|c| (c.servidor, c.clave) = (s.trim().into(), k.trim().into()));
-            }))))
+        let dos = self.e.cfg.otro("stream2_on") == true;
+        // Servidores conocidos, dirección y clave de uno de los dos destinos.
+        let destino = |n: usize, servidor: &Entity<Campo>, clave: &Entity<Campo>, cx: &mut Cx| {
+            let actual = self.texto(servidor, cx);
+            columna(400.)
+                .child(rotulo(if n == 0 { t("Dónde transmites") } else { t("Segundo destino") }))
+                .child(fila().children(SERVIDORES.iter().enumerate().map(|(i, (nombre, s))| {
+                    let campo = servidor.clone();
+                    opcion(("servidor", n * 10 + i), *nombre, actual == *s).on_click(cx.listener(move |_, _, _, cx| {
+                        campo.update(cx, |c, cx| c.poner(s, cx));
+                        cx.notify();
+                    }))
+                })))
+                .child(servidor.clone())
+                .child(rotulo(t("Clave de transmisión")))
+                .child(clave.clone())
+        };
+        let uno = destino(0, &self.campos.servidor, &self.campos.clave, cx);
+        let otro = dos.then(|| destino(1, &self.campos.servidor2, &self.campos.clave2, cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(div().flex().flex_wrap().gap_5().child(uno).children(otro))
+            .child(
+                fila()
+                    .child(boton("guardar-transmision", Tono::Claro).child(t("Guardar")).on_click(cx.listener(move |v, _, _, cx| {
+                        let x = |c: &Entity<Campo>, cx: &App| c.read(cx).texto().trim().to_string();
+                        let c = &v.campos;
+                        let (s, k, s2, k2) = (x(&c.servidor, cx), x(&c.clave, cx), x(&c.servidor2, cx), x(&c.clave2, cx));
+                        v.e.avisar(t("Ajustes de transmisión guardados"), false);
+                        cambiar(v, cx, &|c| {
+                            (c.servidor, c.clave) = (s.clone(), k.clone());
+                            c.poner_otro("stream2_url", s2.clone().into());
+                            c.poner_otro("stream2_key", k2.clone().into());
+                        });
+                    })))
+                    .child(
+                        opcion("dos-destinos", t("Transmitir a dos lugares a la vez"), dos)
+                            .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.poner_otro("stream2_on", (!dos).into())))),
+                    ),
+            )
             .child(nota(t("La clave se guarda en esta computadora. No la compartas: con ella cualquiera puede transmitir en tu canal.")))
+            .when(dos, |d| d.child(nota(t("Con dos destinos tu internet tiene que subir el doble."))))
     }
 
     fn aj_grabacion(&self, cx: &mut Cx) -> Div {

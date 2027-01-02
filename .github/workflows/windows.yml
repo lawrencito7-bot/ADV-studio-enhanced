@@ -21,7 +21,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -69,7 +69,14 @@ jobs:
           pip install piper-tts
           python -m piper.download_voices es_ES-davefx-medium
           python -m piper -m es_ES-davefx-medium -f predica.wav -- "Buenos días a todos. Vamos a leer en el evangelio de Juan, capítulo tres, versículo dieciséis. Porque de tal manera amó Dios al mundo."
-      - name: Grabar, escuchar y manejar la ventana
+      - name: Un servidor para probar la transmisión
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R bluenviron/mediamtx -p "*windows_amd64.zip" -O mediamtx.zip
+          Expand-Archive mediamtx.zip mediamtx
+      - name: Grabar, escuchar, transmitir y manejar la ventana
         run: |
           pip install av pillow
           Set-DisplayResolution -Width 1920 -Height 1080 -Force

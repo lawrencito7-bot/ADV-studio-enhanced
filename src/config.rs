@@ -178,6 +178,13 @@ impl Config {
         self.otros.get(k).unwrap_or(&Value::Null)
     }
 
+    /// A dónde se transmite: el principal y, si está encendido, el segundo.
+    pub fn destinos(&self) -> Vec<(String, String)> {
+        let x = |k: &str| self.otro(k).as_str().unwrap_or_default().to_string();
+        let segundo = (self.otro("stream2_on") == true).then(|| (x("stream2_url"), x("stream2_key")));
+        std::iter::once((self.servidor.clone(), self.clave.clone())).chain(segundo).collect()
+    }
+
     pub fn poner_otro(&mut self, k: &str, v: Value) {
         self.otros.insert(k.into(), v);
     }
@@ -207,6 +214,15 @@ mod tests {
         assert_eq!(otra.cfg.otro("remote_pin"), "1234");
         assert_eq!(otra.cfg.otro("scenes")[0]["name"], "Uno");
         assert_eq!(otra.inputs, g.inputs);
+    }
+
+    #[test]
+    fn el_segundo_destino_solo_cuenta_si_esta_encendido() {
+        let mut c = Config { clave: "a".into(), ..Config::default() };
+        c.poner_otro("stream2_url", "rtmp://b".into());
+        assert_eq!(c.destinos().len(), 1);
+        c.poner_otro("stream2_on", true.into());
+        assert_eq!(c.destinos()[1], ("rtmp://b".to_string(), String::new()));
     }
 
     #[test]
