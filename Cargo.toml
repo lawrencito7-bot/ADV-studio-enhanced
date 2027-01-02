@@ -1,0 +1,25 @@
+[package]
+name = "adv-studio"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "ADV Studio en Rust y GPUI, sobre el motor de OBS (libobs)"
+
+[features]
+# Revisa en Linux el código que solo corre en Windows (cargo check --features revisar-windows).
+revisar-windows = []
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "windows-manifest"] }
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11"] }
+libloading = "0.8"
+raw-window-handle = "0.6"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.dev]
+debug = false
+
+[profile.release]
+strip = true

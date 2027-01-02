@@ -1,0 +1,51 @@
+name: Armar y probar en Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Guardar lo ya compilado
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+      - name: Pruebas
+        run: cargo test --release --locked
+      - name: Compilar
+        run: cargo build --release --locked
+      - name: Traer el motor de OBS
+        run: |
+          pip download --no-deps --require-hashes --only-binary=:all: -d motor -r tools/motor.txt
+      - name: Armar la carpeta del programa
+        run: python tools/armar.py target/release/adv-studio.exe (Get-Item motor/*.whl) dist/ADV-Studio-Rust
+      - name: Subir el programa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ADV-Studio-Rust
+          path: dist/ADV-Studio-Rust
+      - name: Grabar y mirar la ventana
+        run: |
+          pip install av pillow
+          python tools/probar_windows.py dist/ADV-Studio-Rust resultados
+        env:
+          PYTHONIOENCODING: utf-8
+      - name: Subir los resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados
+          path: resultados
