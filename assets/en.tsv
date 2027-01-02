@@ -1,0 +1,425 @@
+ con sus capítulos	 with its chapters
+Abrir Multiview	Open Multiview
+Abrir a pantalla completa	Open full screen
+Abrir carpeta	Open folder
+Abrir el registro de errores	Open the error log
+Acerca de	About
+Activar todo	Unmute all
+Agrega primero un logo, un texto o una cámara.	First add a logo, a text or a camera.
+Agrega primero un micrófono	Add a microphone first
+Agrega primero un micrófono.	Add a microphone first.
+Agrega primero videos a la lista	Add videos to the list first
+Agregar	Add
+Agregar audio	Add audio
+Agregar input	Add input
+Agregar otro	Add another
+Agudos	Treble
+Ajustes	Settings
+Ajustes de transmisión guardados	Streaming settings saved
+Al motor le falta el codificador de video o el de audio.	The engine is missing the video or audio encoder.
+Al motor le falta la salida {}.	The engine is missing the {} output.
+Ancho	Width
+Ancho {} %	Width {} %
+Anotado: {}	Noted: {}
+Anterior	Previous
+Apagar	Turn off
+Aplicar	Apply
+Aplicar cambios	Apply changes
+Aquí aparecen los micrófonos y el audio de las cámaras.	Microphones and camera audio show up here.
+Arrastra los puntos: a los lados cambia la frecuencia; arriba y abajo, cuánto sube o baja.	Drag the points: sideways changes the frequency; up and down, how much it boosts or cuts.
+Atajos	Shortcuts
+Audio	Audio
+Audio PC	PC audio
+Audio de la PC	PC audio
+Audio por WiFi	Audio over WiFi
+Bajar cuando hablan	Duck when someone talks
+Bajar este canal cuando suene	Lower this channel when this one plays
+Banda {}  ·  {}  ·  {} dB	Band {}  ·  {}  ·  {} dB
+Barra	Bar
+Barrido	Swipe
+Biblia	Bible
+Biblia lista: {} libros	Bible ready: {} books
+Bus {}	Bus {}
+Buscando	Searching
+Buscar	Search
+Buscar actualizaciones	Check for updates
+Buscar en la red	Search the network
+Buscar libro	Search book
+CAPÍTULOS	CHAPTERS
+Calidad al grabar y transmitir (kbps)	Recording and streaming quality (kbps)
+Cambia escenas, sube el volumen, muestra versículos y guarda clips desde tu celular.	Switch scenes, adjust volume, show verses and save clips from your phone.
+Cambiar carpeta	Change folder
+Cambiar nombre	Rename
+Campana	Bell
+Campana suave	Soft bell
+Canal {}  {}	Channel {}  {}
+Canales	Channels
+Canales y mezclas	Channels and mixes
+Cancelar	Cancel
+Capítulos copiados. Pégalos en la descripción del video	Chapters copied. Paste them into the video description
+Carga tu Biblia con el botón de la izquierda: un archivo JSON, TXT o el ZIP de BibleAquifer.	Load your Bible with the button on the left: a JSON, a TXT or the BibleAquifer ZIP.
+Carga tu Biblia en la pantalla Biblia.	Load your Bible on the Bible screen.
+Carga tu Biblia para que pueda sugerir versículos.	Load your Bible so it can suggest verses.
+Cargar .srt	Load .srt
+Cargar Biblia	Load Bible
+Cargo o tema	Role or topic
+Carpeta de las grabaciones	Recordings folder
+Celular	Phone
+Centro	Center
+Cerrar Multiview	Close Multiview
+Cerrar salida limpia	Close clean output
+Clave de transmisión	Stream key
+Clic: elegir. Mayús + clic: varios seguidos. Doble clic: mostrar en vivo.	Click: select. Shift + click: several in a row. Double click: show live.
+Clip guardado en {}	Clip saved to {}
+Clip {} s	Clip {} s
+Clips listos aunque no esté grabando	Keep clips ready even when not recording
+Colocar	Place
+Color	Color
+Color de la caja	Box color
+Color del detalle	Accent color
+Color del texto	Text color
+Completa	Full
+Compresor	Compressor
+Con audio	With audio
+Conectada: {}	Connected: {}
+Conectando	Connecting
+Conectando con el servidor	Connecting to the server
+Conectar	Connect
+Consola X Air	X Air mixer
+Copiar capítulos para YouTube	Copy chapters for YouTube
+Corte	Cut
+Corte alto	High cut
+Corte bajo	Low cut
+Corte de graves	Low cut
+Cuadros del Multiview	Multiview tiles
+Cuadros por segundo	Frames per second
+Cuánto guarda un clip	How much a clip keeps
+Cámara	Camera
+Cámara o capturadora	Camera or capture card
+Cómo entra	How it enters
+De esta escena	From this scene
+Dejar de escuchar	Stop listening
+Demasiados intentos. Espera un minuto.	Too many attempts. Wait a minute.
+Derecha	Right
+Descargando {} %	Downloading {} %
+Descargar (39 MB)	Download (39 MB)
+Descartar	Dismiss
+Deslizar	Slide
+Detener transmisión	Stop streaming
+Dirección SRT, RTSP, RTMP o HLS. Ejemplo: srt://192.168.1.20:9000	SRT, RTSP, RTMP or HLS address. Example: srt://192.168.1.20:9000
+Diseño de los títulos	Title design
+Diseño de los versículos	Verse design
+Duplicar	Duplicate
+Dónde	Where
+Dónde transmites	Where you stream
+EN VIVO	LIVE
+EN VIVO  ·  {}	LIVE  ·  {}
+EN VIVO {}	LIVE {}
+Ecualizador	Equalizer
+Efectos	Effects
+El PIN debe tener al menos 4 caracteres	The PIN must have at least 4 characters
+El ZIP de la Biblia está dañado o no es válido.	The Bible ZIP is damaged or not valid.
+El ZIP trae {} libros de 66. Descarga Spanish-json.zip de BibleAquifer.	The ZIP has {} books out of 66. Download Spanish-json.zip from BibleAquifer.
+El celular tiene que estar en la misma red WiFi. Si Windows pregunta, permite el acceso en redes privadas.	Your phone must be on the same WiFi network. If Windows asks, allow access on private networks.
+El clip anterior todavía se está guardando.	The previous clip is still being saved.
+El componente de voz no trae {}: {}	The speech component is missing {}: {}
+El mismo input puede estar en varias escenas sin gastar más.	The same input can be in several scenes at no extra cost.
+El modelo de voz descargado está dañado: {}	The downloaded speech model is damaged: {}
+El modelo de voz está dañado. Vuelve a descargarlo.	The speech model is damaged. Download it again.
+El motor de OBS no quiso arrancar.	The OBS engine refused to start.
+El motor no pudo crear el overlay.	The engine could not create the overlay.
+El motor no pudo dibujar en la ventana del video.	The engine could not draw in the video window.
+El motor no pudo empezar. Revisa los ajustes.	The engine could not start. Check the settings.
+El motor no pudo guardar el clip.	The engine could not save the clip.
+El motor no trae la transición {}.	The engine does not include the {} transition.
+Elegir	Choose
+Elegir archivo	Choose file
+Elige primero un versículo	Choose a verse first
+Elige un versículo	Choose a verse
+Eliminar	Delete
+Eliminar el input	Delete the input
+Empezar o pausar subtítulos	Start or pause subtitles
+Encender	Turn on
+Esa escena está en vivo. Cambia a otra antes de quitarla	That scene is live. Switch to another one before removing it
+Esa escena ya está en vivo. Elige otra	That scene is already live. Choose another
+Esa escena ya no existe	That scene no longer exists
+Esa sugerencia ya no está	That suggestion is gone
+Escanéalo con la cámara del celular	Scan it with your phone camera
+Escena	Scene
+Escena {}	Scene {}
+Escenas	Scenes
+Escribe el texto. Después puedes moverlo en la Vista previa.	Type the text. You can move it later in the Preview.
+Escribe la IP de la consola, por ejemplo 192.168.1.50	Type the mixer's IP, for example 192.168.1.50
+Escribe primero el nombre	Type the name first
+Escribe un nombre para el preajuste	Type a name for the preset
+Escucha la predicación y te sugiere los versículos que se mencionan. Funciona sin internet: nada de lo que se dice sale de esta computadora.	Listens to the sermon and suggests the verses being mentioned. Works offline: nothing that is said leaves this computer.
+Escuchar	Listen
+Escuchar {}	Listen to {}
+Ese archivo no tiene subtítulos .srt	That file has no .srt subtitles
+Ese audio ya no existe	That audio no longer exists
+Ese color no se entiende. Ejemplo: #ff8800	That color is not valid. Example: #ff8800
+Ese input está al aire. Cambia a otra escena antes de quitarlo	That input is on air. Switch to another scene before removing it
+Ese input ya está en esta escena	That input is already in this scene
+Espera a que termine la transición	Wait for the transition to finish
+Esta escena está vacía. Agrega una cámara, una imagen o un video.	This scene is empty. Add a camera, an image or a video.
+Este equipo no tiene ese filtro	This computer does not have that filter
+Este tipo de input no está disponible en este equipo.	This input type is not available on this computer.
+Etiqueta	Tag
+Falta descargar el reconocimiento de voz	Speech recognition still needs to be downloaded
+Falta el componente de voz ({})	The speech component is missing ({})
+Falta el modelo de voz. Descárgalo en las opciones de voz.	The speech model is missing. Download it in the voice options.
+Falta escribir el texto o la dirección	Type the text or the address
+Falta la clave de transmisión. Se pone en Ajustes.	The stream key is missing. Set it in Settings.
+Falta la dirección del servidor. Se pone en Ajustes.	The server address is missing. Set it in Settings.
+Filtros	Filters
+Fondo	Background
+Franja inferior	Lower third
+Fundido	Fade
+Fundido a negro	Fade to black
+Ganancia	Gain
+Grabación guardada en {}{}	Recording saved to {}{}
+Grabación y clips	Recording and clips
+Grabando en {}	Recording to {}
+Grabando {}	Recording {}
+Grabar	Record
+Grabar o detener	Record or stop
+Graves	Bass
+Guarda cómo está todo ahora: volúmenes, silencios, mezclas y overlays. Después lo recuperas con un toque, por ejemplo uno para el domingo y otro para los jóvenes.	Saves how everything is right now: volumes, mutes, mixes and overlays. Bring it back with one click, for example one for Sunday and another for the youth service.
+Guardados	Saved
+Guardando	Saving
+Guardando el clip	Saving the clip
+Guardando la grabación	Saving the recording
+Guardar	Save
+Guardar .srt	Save .srt
+Guardar clip	Save clip
+Guardar los últimos {} s	Save the last {} s
+Guardar nombre	Save name
+Guardar texto	Save text
+Hay una versión nueva: {}	There is a new version: {}
+Haz clic en el que quieras agregar.	Click the one you want to add.
+Haz clic en una acción y presiona su tecla nueva. Con Borrar la dejas sin tecla y con Esc no cambia nada. Los números del 1 al 9 eligen un input de la escena.	Click an action and press its new key. Backspace leaves it without a key and Esc changes nothing. Numbers 1 to 9 select an input in the scene.
+Imagen	Image
+Imagen y calidad	Picture and quality
+Inicio	Start
+Inputs	Inputs
+Inputs  ·  {}	Inputs  ·  {}
+Instalar y volver a abrir	Install and reopen
+Izquierda	Left
+LIBROS	BOOKS
+La actualización descargada no coincide con la publicada. No se instaló nada.	The downloaded update does not match the published one. Nothing was installed.
+La app no respondió	The app did not respond
+La app se está cerrando	The app is closing
+La clave se guarda en esta computadora. No la compartas: con ella cualquiera puede transmitir en tu canal.	The key is stored on this computer. Do not share it: anyone with it can stream to your channel.
+La consola no contesta. Revisa la IP y que estés en su misma red.	The mixer is not answering. Check the IP and that you are on its network.
+La grabación anterior todavía se está guardando.	The previous recording is still being saved.
+La grabación se cortó. Revisa el archivo {}	The recording was interrupted. Check the file {}
+La grabación se cortó: {}	The recording was interrupted: {}
+La imagen cambia al cerrar y volver a abrir ADV Studio.	The picture changes when you close and reopen ADV Studio.
+La lista terminó	The list is over
+La salida limpia muestra solo lo que está al aire: úsala en el proyector. Con Esc se cierra.	The clean output shows only what is on air: use it on the projector. Esc closes it.
+La tarjeta gráfica no aceptó el video (código {}).	The graphics card rejected the video (code {}).
+La transmisión anterior todavía se está cerrando.	The previous stream is still closing.
+Letra	Font
+Libro {}	Book {}
+Limitador	Limiter
+Lista de videos	Video list
+Lista: siguiente video	List: next video
+Listo	Ready
+Los clips están apagados.	Clips are off.
+Los clips se apagaron. {}	Clips were turned off. {}
+Los momentos se anotan mientras grabas o transmites	Moments are noted while you record or stream
+Línea	Line
+MP4, MOV, MKV y otros. El video se maneja debajo de la Vista previa.	MP4, MOV, MKV and others. Video controls are below the Preview.
+Maneja tu Behringer X Air desde aquí. La consola y esta computadora tienen que estar en la misma red.	Control your Behringer X Air from here. The mixer and this computer must be on the same network.
+Marcar	Mark
+Marcar momento	Mark moment
+Master	Master
+Master y mezclas	Master and mixes
+Maximizar	Maximize
+Medios	Mids
+Mezclador	Mixer
+Micrófono	Microphone
+Micrófono o consola	Microphone or mixer
+Mientras grabas o transmites, aquí se anotan solos los cambios de escena, los versículos y los títulos. Al final tienes los capítulos listos para YouTube.	While you record or stream, scene changes, verses and titles are noted here on their own. At the end you have the chapters ready for YouTube.
+Momento {}	Moment {}
+Momentos	Moments
+Mostrar	Show
+Mostrar al aire	Show on air
+Mostrar en vivo	Show live
+Mostrar título	Show title
+Mostrar u ocultar Biblia	Show or hide Bible
+Mostrar u ocultar título	Show or hide title
+Motor OBS {}	OBS engine {}
+Muestra sin video	Demo without video
+Multiview en una ventana	Multiview in a window
+Más chico	Smaller
+Más grande	Bigger
+Ninguno	None
+No	No
+No existe	Not found
+No se encontró ese pasaje. Ejemplo: Juan 3:16	That passage was not found. Example: John 3:16
+No se encontró ninguna consola en esta red	No mixer was found on this network
+No se encontró ninguno conectado.	None connected.
+No se pudieron abrir: {}	Could not open: {}
+No se pudieron guardar los cambios: {}	Changes could not be saved: {}
+No se pudo abrir el instalador: {}	Could not open the installer: {}
+No se pudo abrir el puerto {}. Prueba con otro ({})	Could not open port {}. Try another one ({})
+No se pudo abrir la Biblia: {}	Could not open the Bible: {}
+No se pudo abrir la red: {}	Could not open the network: {}
+No se pudo abrir la ventana: {}	Could not open the window: {}
+No se pudo abrir {}.	Could not open {}.
+No se pudo buscar actualizaciones: {}	Could not check for updates: {}
+No se pudo cargar el motor	Could not load the engine
+No se pudo crear {}: {}	Could not create {}: {}
+No se pudo descargar el modelo de voz: {}	Could not download the speech model: {}
+No se pudo descargar la actualización: {}	Could not download the update: {}
+No se pudo dibujar el texto	Could not draw the text
+No se pudo dibujar el texto: {}	Could not draw the text: {}
+No se pudo guardar el clip	Could not save the clip
+No se pudo guardar la actualización: {}	Could not save the update: {}
+No se pudo guardar: {}	Could not save: {}
+No se pudo iniciar el audio del motor.	Could not start the engine's audio.
+No se pudo iniciar el reconocimiento de voz.	Could not start speech recognition.
+No se pudo leer ese preajuste	Could not read that preset
+No se pudo leer {}.	Could not read {}.
+No se pudo transmitir. Revisa el internet, el servidor y la clave	Could not stream. Check the internet, the server and the key
+No se pudo transmitir: {}	Could not stream: {}
+No se reconoció el formato. Usa un JSON, un TXT o el ZIP Spanish-json.zip de BibleAquifer.	Unknown format. Use a JSON, a TXT or the BibleAquifer Spanish-json.zip.
+No tiene nada que configurar.	Nothing to configure.
+Nombre	Name
+Nombre del momento	Name of the moment
+Nombre del preajuste	Preset name
+Ocultar	Hide
+Ocultar título	Hide title
+Ocultar versículo	Hide verse
+Opciones	Options
+Orden desconocida	Unknown command
+Otro efecto	Next effect
+Overlay {}	Overlay {}
+Overlay {}  ·  {}	Overlay {}  ·  {}
+Overlays	Overlays
+Overlays  ·  {} al aire	Overlays  ·  {} on air
+PIN	PIN
+PIN incorrecto	Wrong PIN
+PNG, JPG o GIF. Los PNG conservan la transparencia.	PNG, JPG or GIF. PNG files keep their transparency.
+Pantalla	Screen
+Pantalla completa	Full screen
+Pantalla {}  ({} × {})	Screen {}  ({} × {})
+Pantallas	Screens
+Para YouTube: 4000 en 720p y 6000 en 1080p. Necesitas que tu internet suba al menos el doble.	For YouTube: 4000 at 720p and 6000 at 1080p. Your upload speed should be at least double.
+Pastora	Pastor
+Pedido muy grande o inválido	Request too large or invalid
+Posición en la escena	Position in the scene
+Preajuste aplicado. No están: {}	Preset applied. Missing: {}
+Preajuste aplicado: {}	Preset applied: {}
+Preajuste guardado: {}	Preset saved: {}
+Preajustes	Presets
+Preguntar antes de mostrarlos	Ask before showing them
+Preparando	Getting ready
+Presiona la tecla	Press the key
+Primero carga un archivo .srt	Load an .srt file first
+Primero carga una Biblia	Load a Bible first
+Principal	Main
+Procesador	Processor
+Producción	Production
+Puerta de ruido	Noise gate
+Puerto	Port
+Puestos	In use
+Quitar	Remove
+Quién hace el trabajo	Who does the work
+Qué hace con lo que oye	What it does with what it hears
+Qué micrófono escucha	Which microphone it listens to
+Qué muestra	What it shows
+Recibe el audio de la consola o de otra PC por la red, con WiFi Audio Sender o VBAN. Este es el puerto:	Receives audio from the mixer or another PC over the network, with WiFi Audio Sender or VBAN. This is the port:
+Reconectando	Reconnecting
+Reconocimiento de voz listo	Speech recognition ready
+Reducir ruido	Noise reduction
+Repetir	Repeat
+Repisa alta	High shelf
+Repisa baja	Low shelf
+Reproducir	Play
+Restaurar	Restore
+Retraso	Delay
+Retraso para cuadrar con el video	Delay to match the video
+Salida limpia	Clean output
+Salida limpia en una ventana	Clean output in a window
+Se esperaba el motor de OBS 33 y está el {}.	OBS engine 33 was expected but {} is installed.
+Se permiten hasta {} canales de audio.	Up to {} audio channels are allowed.
+Se reproducen uno tras otro. Sirve para anuncios o música de espera.	They play one after another. Good for announcements or waiting music.
+Seguir	Continue
+Seguir al aire	Stay on air
+Sensibilidad {}	Sensitivity {}
+Si apagas «Preguntar antes de mostrarlos», los versículos que se oigan con claridad salen al aire solos.	If you turn off "Ask before showing them", verses heard clearly go on air on their own.
+Siguiente	Next
+Silenciar todo	Mute all
+Sin audio	No audio
+Sin filtros. Elige uno de la lista.	No filters. Choose one from the list.
+Sin motor de video. {}	No video engine. {}
+Stream	Stream
+Stream por red	Network stream
+Subtítulos	Subtitles
+Subtítulos en vivo	Live subtitles
+Subtítulos listos: {} textos	Subtitles ready: {} lines
+Sugerir versículos	Suggest verses
+Sí	Yes
+Tamaño	Size
+También puedes arrastrarlo en la Vista previa y cambiar su tamaño con la rueda del mouse.	You can also drag it in the Preview and resize it with the mouse wheel.
+Tarjeta gráfica	Graphics card
+Tarjeta lateral	Side card
+Termina primero la grabación y la transmisión	Finish the recording and the stream first
+Terminar todo y salir	Stop everything and exit
+Terminar transmisión	End stream
+Texto	Text
+Texto de muestra del capítulo {}, versículo {}. Aquí aparece el pasaje de la Biblia que cargues.	Sample text for chapter {}, verse {}. The passage from the Bible you load appears here.
+Tienes la versión más nueva	You have the latest version
+Todavía se está grabando o transmitiendo	Still recording or streaming
+Todos los inputs abiertos ya están en esta escena.	Every open input is already in this scene.
+Transcripción guardada en {}	Transcript saved to {}
+Transición	Transition
+Transmisión	Streaming
+Transmisión terminada	Stream finished
+Transmitir	Go live
+Transmitir o detener	Go live or stop
+Título	Title
+Títulos	Titles
+Un clip guarda lo que acaba de pasar: presiona el botón después del momento, no antes. Con esta opción encendida la computadora trabaja todo el tiempo.	A clip saves what just happened: press the button after the moment, not before. With this option on, the computer is working all the time.
+Usar	Use
+VERSÍCULOS	VERSES
+VISTA PREVIA	PREVIEW
+VISTA PREVIA  ·  {}	PREVIEW  ·  {}
+Vaciar	Empty
+Ventana	Window
+Ventana de un programa	Program window
+Ver el código	See the code
+Versión	Version
+Video	Video
+Videos	Videos
+Volver a buscar	Search again
+Volver a los canales	Back to the channels
+Volver a los de siempre	Restore the defaults
+Volver al original	Back to the original
+Voz	Voice
+WiFi	WiFi
+Windows no creó la ventana del video: {}	Windows did not create the video window: {}
+YA MOSTRADOS	ALREADY SHOWN
+Ya abiertos	Already open
+descarga cancelada	download canceled
+el archivo es mucho más grande de lo esperado	the file is much larger than expected
+en vivo	live
+la descarga se cortó	the download was cut off
+no trae lo esperado	it does not contain what was expected
+tiene rutas que no corresponden	it has paths that do not belong
+vacío	empty
+{} agregado	{} added
+{} copia	{} copy
+{} cuadros perdidos	{} dropped frames
+{} eliminada	{} deleted
+{} eliminado	{} deleted
+{} en vivo	{} live
+{} segundos	{} seconds
+¿Terminar la transmisión en vivo?	End the live stream?
+Útil para la música: baja sola cuando alguien habla.	Handy for music: it lowers itself when someone talks.
+Detener grabación	Stop recording
+En la consola o en la otra PC escribe esta dirección: {}   Puerto: {}	On the mixer or the other PC, enter this address: {}   Port: {}
+Recibiendo audio de {}	Receiving audio from {}
+Todavía no llega audio	No audio yet

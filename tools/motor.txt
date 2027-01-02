@@ -1,1 +1,3 @@
 pylibobs==33.0.0.2 --hash=sha256:4134b2a4d5193ca72c6ff5c9410e904eac83ba8d43a5eda4d295e337072ea118
+# Reconocimiento de voz (Vosk, licencia Apache 2.0): de aquí solo se usan las DLL.
+vosk==0.3.45 --hash=sha256:6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac

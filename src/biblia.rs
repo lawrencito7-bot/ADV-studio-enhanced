@@ -1,5 +1,7 @@
 //! La Biblia, desde un archivo que pone el usuario (el programa no trae ningún texto). JSON, TXT o el ZIP de BibleAquifer.
 
+use crate::tf;
+use crate::idioma::t;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
@@ -83,7 +85,7 @@ fn capitulos(v: &Value) -> Capitulos {
 
 impl Biblia {
     pub fn cargar(ruta: &Path) -> Result<Self, String> {
-        let datos = std::fs::read(ruta).map_err(|e| format!("No se pudo abrir la Biblia: {e}"))?;
+        let datos = std::fs::read(ruta).map_err(|e| tf!("No se pudo abrir la Biblia: {}", e))?;
         let b = if ruta.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
             Self::de_zip(&datos)?
         } else {
@@ -92,7 +94,7 @@ impl Biblia {
             serde_json::from_str(t).map_or_else(|_| Self::de_texto(t), |v| Self::de_json(&v))
         };
         if b.libros.iter().all(|(_, c)| c.is_empty()) {
-            return Err("No se reconoció el formato. Usa un JSON, un TXT o el ZIP Spanish-json.zip de BibleAquifer.".into());
+            return Err(t("No se reconoció el formato. Usa un JSON, un TXT o el ZIP Spanish-json.zip de BibleAquifer.").into());
         }
         Ok(b)
     }
@@ -160,7 +162,7 @@ impl Biblia {
     }
 
     /// Renglones como "Juan 3:16 Porque de tal manera..."
-    fn de_texto(t: &str) -> Self {
+    pub(crate) fn de_texto(t: &str) -> Self {
         let mut b = Self::default();
         for r in t.lines() {
             let renglon = || {
@@ -178,7 +180,7 @@ impl Biblia {
     }
 
     fn de_zip(datos: &[u8]) -> Result<Self, String> {
-        let mal = |_| "El ZIP de la Biblia está dañado o no es válido.".to_string();
+        let mal = |_| t("El ZIP de la Biblia está dañado o no es válido.").to_string();
         let mut z = zip::ZipArchive::new(Cursor::new(datos)).map_err(mal)?;
         let es_libro = |n: &str| {
             let base = n.rsplit(['/', '\\']).next().unwrap_or(n);
@@ -187,13 +189,13 @@ impl Biblia {
         let mut nombres: Vec<String> = z.file_names().flatten().filter(|n| es_libro(n)).map(Into::into).collect();
         nombres.sort();
         if nombres.len() != 66 {
-            return Err(format!("El ZIP trae {} libros de 66. Descarga Spanish-json.zip de BibleAquifer.", nombres.len()));
+            return Err(tf!("El ZIP trae {} libros de 66. Descarga Spanish-json.zip de BibleAquifer.", nombres.len()));
         }
         let mut b = Self::default();
         for n in nombres {
             let mut t = String::new();
-            z.by_name(&n).map_err(mal)?.take(50_000_000).read_to_string(&mut t).map_err(|_| format!("No se pudo leer {n}."))?;
-            let v: Value = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|_| format!("No se pudo leer {n}."))?;
+            z.by_name(&n).map_err(mal)?.take(50_000_000).read_to_string(&mut t).map_err(|_| tf!("No se pudo leer {}.", n))?;
+            let v: Value = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|_| tf!("No se pudo leer {}.", n))?;
             for i in v.as_array().into_iter().flatten() {
                 if let (Some((l, c, v, _)), Some(h)) = (i["title"].as_str().and_then(partes), i["content"].as_str()) {
                     let t = sin_html(h);

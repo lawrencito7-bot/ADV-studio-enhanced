@@ -3,7 +3,7 @@
 use super::*;
 use crate::audio::{texto_db, vol_a_pos};
 use crate::biblia::simple;
-use crate::estudio::{Diseno, Entrada};
+use crate::estudio::Entrada;
 
 const MARCAS: [f32; 7] = [0., -5., -10., -20., -30., -40., -50.];
 
@@ -25,7 +25,7 @@ impl Ventana {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(titulo("Canales"))
+                .child(titulo(t("Canales")))
                 .child(
                     div()
                         .id("canales-grandes")
@@ -54,7 +54,7 @@ impl Ventana {
                                 .cursor_pointer()
                                 .hover(|s| s.bg(blanco(0.07)).text_color(blanco(0.9)))
                                 .child(icono("mas", gris()))
-                                .child("Agregar audio")
+                                .child(t("Agregar audio"))
                                 .on_click(cx.listener(|v, _, _, cx| v.abrir_agregar("mic", cx))),
                         ),
                 )
@@ -72,11 +72,12 @@ impl Ventana {
                     .flex_none()
                     .items_center()
                     .gap_2()
-                    .child(div().text_size(px(19.)).font_weight(FontWeight::BOLD).child("Audio"))
-                    .child(div().flex_1().text_color(gris()).child("Canales y mezclas"))
+                    .child(div().text_size(px(19.)).font_weight(FontWeight::BOLD).child(t("Audio")))
+                    .child(div().flex_1().text_color(gris()).child(t("Canales y mezclas")))
+                    .child(boton("consola", Tono::Vidrio).child(icono("mezcla", blanco(0.95))).child(t("Consola X Air")).on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Consola, cx))))
                     .child(
                         boton("silenciar-todo", if todos_mudos { Tono::Rojo } else { Tono::Vidrio })
-                            .child(if todos_mudos { "Activar todo" } else { "Silenciar todo" })
+                            .child(if todos_mudos { t("Activar todo") } else { t("Silenciar todo") })
                             .on_click(cx.listener(move |v, _, _, cx| {
                                 let uids = uids.clone();
                                 v.hacer(cx, |e| uids.into_iter().for_each(|u| e.canal(u, |c| c.mudo = !todos_mudos)))
@@ -107,7 +108,7 @@ impl Ventana {
                     .h_full()
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, cx.listener(move |v, e, _, cx| v.agarrar(p, e, cx)))
-                    .child(self.marcar(p).absolute().size_full())
+                    .child(self.marcar_pista(p).absolute().size_full())
                     .children(MARCAS.map(|d| {
                         div()
                             .absolute()
@@ -154,7 +155,28 @@ impl Ventana {
             .flex_col()
             .gap(px(5.))
             .p(px(7.))
-            .child(div().h(px(42.)).text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).overflow_hidden().child(e.nombre.clone()))
+            .child(
+                div()
+                    .h(px(42.))
+                    .flex()
+                    .items_start()
+                    .gap_1()
+                    .child(div().flex_1().min_w_0().h_full().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).overflow_hidden().child(e.nombre.clone()))
+                    .child(
+                        div()
+                            .id(("canal-mas", uid))
+                            .flex_none()
+                            .p(px(3.))
+                            .rounded(px(8.))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(blanco(0.2)))
+                            .child(icono("ajustes", if e.filtros.iter().any(|f| f.encendido) { blanco(1.) } else { gris() }))
+                            .on_click(cx.listener(move |v, _, _, cx| {
+                                v.abrir_hoja(Hoja::Input(uid), cx);
+                                v.ver_pestana(uid, Pestana::Audio, cx);
+                            })),
+                    ),
+            )
             .child(self.fader_grande(Pista::Canal(uid), e.vol, &[e.nivel], pista, cx))
             .child(rotulo(texto_db(e.vol)).text_center())
             .child(div().flex_1())
@@ -196,12 +218,12 @@ impl Ventana {
             .flex_col()
             .gap_2()
             .p(px(14.))
-            .child(titulo("Master y mezclas"))
+            .child(titulo(t("Master y mezclas")))
             .child(self.fader_grande(Pista::Maestro, self.e.cfg.maestro, &self.e.mezclas, pista - 90., cx))
             .child(div().flex().justify_between().text_size(px(12.)).child(texto_db(self.e.cfg.maestro)).child(rotulo("M      A      B")))
             .child(div().flex_1())
-            .child(elegir("rec_bus", "Grabar", cx))
-            .child(elegir("stream_bus", "Transmitir", cx))
+            .child(elegir("rec_bus", t("Grabar"), cx))
+            .child(elegir("stream_bus", t("Transmitir"), cx))
             .child(self.boton_escuchar(cx).h(px(32.)).text_size(px(13.)))
     }
 
@@ -220,30 +242,29 @@ impl Ventana {
                 }
             }))
             .child(div().flex_1().min_w_0().child(self.campos.cita.clone()))
-            .child(boton("buscar-cita", Tono::Vidrio).child("Buscar").on_click(cx.listener(|v, _, _, cx| v.citar(cx))))
+            .child(boton("buscar-cita", Tono::Vidrio).child(t("Buscar")).on_click(cx.listener(|v, _, _, cx| v.citar(cx))))
     }
 
     pub(super) fn mandos_biblia(&self, d: Div, cx: &mut Cx) -> Div {
         let visible = self.e.letrero_visible(Letrero::Biblia);
-        let disenos = [(Diseno::Franja, "Franja inferior"), (Diseno::Completa, "Pantalla completa")];
-        d.child(div().flex().flex_none().gap_2().children(disenos.map(|(x, t)| {
-            boton(t, if self.e.diseno == x { Tono::Claro } else { Tono::Vidrio }).flex_1().px_1().child(t).on_click(cx.listener(
-                move |v, _, _, cx| {
-                    v.hacer(cx, |e| {
-                        e.diseno = x;
-                        if e.letrero_visible(Letrero::Biblia) {
-                            e.mostrar_biblia();
-                        }
-                    })
-                },
-            ))
-        })))
+        let actual = self.e.estilo(Letrero::Biblia).0.clave;
+        let pagina = self.e.pagina().map_or(String::new(), |(i, n)| format!("  ({i}/{n})"));
+        d.child(div().flex().flex_none().gap(px(6.)).children(Estudio::lista_disenos(Letrero::Biblia).iter().map(|x| {
+            boton(x.clave, if actual == x.clave { Tono::Claro } else { Tono::Vidrio })
+                .flex_1()
+                .min_w_0()
+                .px_1()
+                .text_size(px(12.))
+                .child(div().truncate().child(t(x.nombre)))
+                .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.elegir_diseno(Letrero::Biblia, x.clave))))
+        }))
+        .child(redondo("estilo-biblia", "ajustes").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Estilo(Letrero::Biblia), cx)))))
         .child(
             boton("mostrar-biblia", if visible { Tono::Rojo } else { Tono::Claro })
-                .child(if visible { "Ocultar versículo" } else { "Mostrar en vivo" })
+                .child(if visible { format!("{}{pagina}", t("Ocultar versículo")) } else { t("Mostrar en vivo").into() })
                 .on_click(cx.listener(|v, _, _, cx| v.biblia_o_nada(cx))),
         )
-        .child(div().flex().flex_none().gap_2().children([(false, "Anterior"), (true, "Siguiente")].map(|(a, t)| {
+        .child(div().flex().flex_none().gap_2().children([(false, t("Anterior")), (true, t("Siguiente"))].map(|(a, t)| {
             boton(t, Tono::Vidrio).flex_1().child(t).on_click(cx.listener(move |v, _, _, cx| {
                 v.hacer(cx, |e| e.paso_biblia(a));
                 v.abrir_pasaje();
@@ -265,7 +286,7 @@ impl Ventana {
             .flex_col()
             .gap_2()
             .p(px(14.))
-            .child(rotulo("LIBROS"))
+            .child(rotulo(t("LIBROS")))
             .child(self.campos.libro.clone())
             .child(caja().id("libros").flex_1().min_h_0().overflow_y_scroll().children(libros.map(|(i, l)| {
                 div()
@@ -283,7 +304,7 @@ impl Ventana {
                         cx.notify();
                     }))
             })))
-            .child(rotulo("CAPÍTULOS"))
+            .child(rotulo(t("CAPÍTULOS")))
             .child(
                 caja().id("capitulos").h(px(190.)).flex_none().overflow_y_scroll().flex().flex_wrap().content_start().gap(px(3.)).children(
                     capitulos.into_iter().flat_map(|c| c.keys().copied()).map(|c| {
@@ -300,7 +321,7 @@ impl Ventana {
                     }),
                 ),
             )
-            .child(boton("cargar-biblia", Tono::Vidrio).child("Cargar Biblia").on_click(cx.listener(|v, _, _, cx| {
+            .child(boton("cargar-biblia", Tono::Vidrio).child(t("Cargar Biblia")).on_click(cx.listener(|v, _, _, cx| {
                 v.elegir_archivo(false, cx, |v, r, cx| {
                     (v.libro, v.capitulo) = (0, 1);
                     v.hacer(cx, |e| e.cargar_biblia(&r));
@@ -348,7 +369,7 @@ impl Ventana {
             .flex_col()
             .gap_2()
             .p(px(14.))
-            .child(rotulo("VERSÍCULOS"))
+            .child(rotulo(t("VERSÍCULOS")))
             .child(cita)
             .child(
                 caja()
@@ -357,12 +378,12 @@ impl Ventana {
                     .min_h_0()
                     .overflow_y_scroll()
                     .when(b.is_none(), |d| {
-                        d.p_3().text_color(gris()).child("Carga tu Biblia con el botón de la izquierda: un archivo JSON, TXT o el ZIP de BibleAquifer.")
+                        d.p_3().text_color(gris()).child(t("Carga tu Biblia con el botón de la izquierda: un archivo JSON, TXT o el ZIP de BibleAquifer."))
                     })
                     .children(versos),
             )
-            .child(rotulo("Clic: elegir. Mayús + clic: varios seguidos. Doble clic: mostrar en vivo."))
-            .child(rotulo("YA MOSTRADOS"))
+            .child(rotulo(t("Clic: elegir. Mayús + clic: varios seguidos. Doble clic: mostrar en vivo.")))
+            .child(rotulo(t("YA MOSTRADOS")))
             .child(caja().id("mostrados").h(px(52.)).flex_none().overflow_x_scroll().flex().gap_1().children(
                 self.e.mostrados.iter().enumerate().map(|(i, p)| {
                     let p2 = p.clone();
@@ -385,10 +406,11 @@ impl Ventana {
             .flex_col()
             .gap_2()
             .p(px(14.))
-            .child(rotulo("EN VIVO").text_color(rojo()))
+            .child(rotulo(t("EN VIVO")).text_color(rojo()))
             .child(div().w_full().h(px(384. * h / w)).flex_none().bg(rgb(0x000000)).child(self.video(Clave::Programa).size_full()))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(self.e.pasaje.as_ref().map_or("Elige un versículo".into(), |p| p.cita())))
-            .children(self.e.pasaje.as_ref().map(|p| div().id("texto-pasaje").max_h(px(150.)).overflow_y_scroll().child(p.texto.clone())));
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(self.e.pasaje.as_ref().map_or(t("Elige un versículo").into(), |p| p.cita())))
+            .children(self.e.pasaje.as_ref().map(|p| div().id("texto-pasaje").max_h(px(150.)).overflow_y_scroll().child(p.texto.clone())))
+            .children(self.sugeridos(cx).into_iter().take(2));
         let centro = match &self.hoja {
             Some(h) => div().flex_1().min_w_0().h_full().flex().flex_col().child(self.hoja(h, cx)).into_any_element(),
             None => centro.into_any_element(),

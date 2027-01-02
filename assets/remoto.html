@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000"><title>ADV Studio</title>
+<style>
+:root{--v:rgba(255,255,255,.1);--l:rgba(255,255,255,.18);--s:#98989d;--r:#ff453a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#000;color:#f4f4f5;font:16px system-ui,sans-serif;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:#000;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;z-index:2}
+h1{font-size:18px;margin:0}h2{font-size:13px;color:var(--s);margin:16px 0 8px}#st{font-size:13px;color:var(--s)}main{padding:0 16px}
+button,input{font:inherit;color:inherit}
+button{border:1px solid var(--l);background:var(--v);border-radius:16px;padding:13px;font-weight:600;min-height:48px}
+button:active{background:rgba(255,255,255,.28)}button.c{background:#f4f4f5;color:#0b0b0c;border-color:#fff}button.r{background:var(--r);border-color:var(--r)}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs button{flex:1;padding:10px 4px;font-size:14px;color:var(--s)}.tabs .on{background:rgba(255,255,255,.24);color:#fff}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sc{min-height:78px;text-align:left}.sc small{display:block;font-weight:400;color:var(--s);margin-top:4px}
+.sc.pv{border-color:#fff;background:rgba(255,255,255,.2)}.sc.live{border-color:var(--r)}.sc.live small{color:var(--r)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#000;display:flex;gap:10px}.bar button{flex:1;font-size:17px;min-height:60px}
+.k{background:var(--v);border:1px solid var(--l);border-radius:18px;padding:14px;margin-bottom:10px;line-height:1.5}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.top button{min-height:40px;padding:8px 14px}
+input[type=range]{width:100%;height:40px;accent-color:#fff}
+input[type=text],input[type=password]{width:100%;padding:14px;border-radius:16px;border:1px solid var(--l);background:var(--v);font-size:17px;outline:0}
+.w{width:100%;margin-top:10px}.e{color:var(--r);min-height:22px;margin:8px 0}.hide{display:none!important}
+#login{padding:18vh 20px 0;max-width:420px;margin:auto}#login p,.s{color:var(--s)}
+#img{width:100%;display:block;border-radius:16px;background:#111;aspect-ratio:16/9;object-fit:contain;margin-bottom:10px}
+</style></head><body>
+<div id="login" class="hide"><h1>ADV Studio</h1><p>Escribe el PIN o escanea el código que aparece en la computadora, en Ajustes, Celular.</p>
+<input id="pin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off"><div class="e" id="le"></div><button class="c w" id="in">Entrar</button></div>
+<div id="app" class="hide"><header><h1>ADV Studio</h1><span id="st">Conectando</span></header><main>
+<img id="img" class="hide" alt="Lo que sale al aire">
+<button class="w" id="ver" style="margin:0 0 12px">Ver lo que sale al aire</button>
+<div class="tabs" id="tabs"><button>Escenas</button><button>Audio</button><button>Biblia</button><button>Momentos</button></div>
+<section><div class="g" id="sc"></div></section>
+<section><div id="au"></div></section>
+<section><div id="su"></div><input id="ref" type="text" placeholder="Juan 3:16" autocapitalize="off" autocomplete="off">
+<div class="g" style="margin-top:10px"><button id="bus">Buscar</button><button id="bm" class="c">Mostrar</button></div><div class="e" id="ve"></div>
+<div class="k hide" id="vb"><b id="vt"></b><div id="vx"></div></div><div class="g"><button id="ba">Anterior</button><button id="bs">Siguiente</button></div></section>
+<section><button class="c w" id="clip">Guardar clip</button><input id="mn" type="text" placeholder="Nombre del momento" style="margin-top:14px" maxlength="80">
+<button class="w" id="mk">Marcar momento</button><h2>Anotados</h2><div id="mo"></div></section></main>
+<div class="bar" id="bar"><button data-m="cut">Corte</button><button class="c" data-m="go">Pasar al aire</button></div></div>
+<script>
+"use strict";
+const $=i=>document.getElementById(i),secs=[...document.querySelectorAll("section")],tabs=[...$("tabs").children];
+let pin="",drag=false,live=false,old="";
+try{pin=localStorage.getItem("advpin")||""}catch(e){}
+if(location.hash.length>1){pin=decodeURIComponent(location.hash.slice(1));save();history.replaceState(null,"",location.pathname)}
+function save(){try{localStorage.setItem("advpin",pin)}catch(e){}}
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function btn(x,c,f){const b=el("button",c,x);b.onclick=f;return b}
+async function api(p,b){const r=await fetch(p,{method:b?"POST":"GET",headers:{"X-Pin":pin,"Content-Type":"application/json"},body:b&&JSON.stringify(b)});
+ const j=await r.json();if(r.status==401){login("PIN incorrecto");throw null}if(!r.ok)throw Error(j.error||"Error");return j}
+function login(m){$("login").classList.remove("hide");$("app").classList.add("hide");$("le").textContent=m||""}
+async function enter(){const v=$("pin").value.trim();if(v)pin=v;save();try{draw(await api("/api/state"));$("login").classList.add("hide");$("app").classList.remove("hide")}catch(e){if(e)login(e.message)}}
+function tab(n){secs.forEach((s,i)=>s.classList.toggle("hide",i!=n));tabs.forEach((t,i)=>t.classList.toggle("on",i==n));$("bar").classList.toggle("hide",n!=0)}
+const act=(p,b)=>api(p,b).then(draw).catch(e=>{if(e)$("st").textContent=e.message});
+function verse(a){$("ve").textContent="";api("/api/verse",{act:a,ref:$("ref").value}).then(draw).catch(e=>{if(e)$("ve").textContent=e.message})}
+function draw(s){
+ if(!s.scenes)return;
+ $("st").textContent=[s.streaming&&"EN VIVO",s.recording&&"Grabando"].filter(Boolean).join("  ")||"Listo";
+ $("sc").replaceChildren(...s.scenes.map((c,i)=>{const b=btn(c.name,"sc"+(c.live?" live":c.preview?" pv":""),()=>act("/api/scene",{i,mode:"preview"}));b.append(el("small","",c.live?"Al aire":c.preview?"Vista previa":" "));return b}));
+ if(!drag)$("au").replaceChildren(...(s.audio.length?s.audio.map(x=>{const k=el("div","k"),t=el("div","top"),r=el("input");r.type="range";r.value=x.vol;r.oninput=()=>drag=true;r.onchange=()=>{drag=false;act("/api/volume",{id:x.id,value:+r.value})};
+  t.append(el("b","",x.name),btn(x.muted?"Silenciado":"Silenciar",x.muted?"r":"",()=>act("/api/mute",{id:x.id,on:!x.muted})));k.append(t,r);return k}):[el("p","s","No hay canales de audio.")]));
+ $("su").replaceChildren(...s.suggest.map((x,i)=>{const k=el("div","k"),g=el("div","g");g.append(btn("Mostrar","c",()=>act("/api/suggest",{i,act:"show"})),btn("Descartar","",()=>act("/api/suggest",{i,act:"discard"})));k.append(el("b","",x.ref),el("p","",x.text),g);return k}));
+ tabs[2].textContent="Biblia"+(s.suggest.length?" ("+s.suggest.length+")":"");
+ const b=s.bible;$("vb").classList.toggle("hide",!b.title);$("vt").textContent=b.title;$("vx").textContent=b.text;$("bm").textContent=b.live?"Ocultar":"Mostrar";$("bm").className=b.live?"r":"c";$("bm").onclick=()=>verse(b.live?"hide":"show");
+ $("clip").disabled=!s.clips;$("clip").textContent=s.clips?"Guardar los últimos "+s.clips+" segundos":"Los clips se activan al grabar o transmitir";
+ $("mo").replaceChildren(...s.moments.map(m=>{const k=el("div","k top");k.append(el("span","",m.text),el("span","s",m.at));return k}))}
+async function frame(){if(!live)return;try{const r=await fetch("/api/frame",{headers:{"X-Pin":pin}});if(r.status==200){const u=URL.createObjectURL(await r.blob());$("img").src=u;if(old)URL.revokeObjectURL(old);old=u}}catch(e){}setTimeout(frame,400)}
+$("ver").onclick=()=>{live=!live;$("img").classList.toggle("hide",!live);$("ver").textContent=live?"Dejar de ver":"Ver lo que sale al aire";frame()};
+$("in").onclick=enter;$("bus").onclick=()=>verse("search");$("ba").onclick=()=>verse("prev");$("bs").onclick=()=>verse("next");
+$("clip").onclick=()=>act("/api/clip",{});$("mk").onclick=()=>{act("/api/mark",{name:$("mn").value});$("mn").value=""};
+document.querySelectorAll("#bar button").forEach(b=>b.onclick=()=>act("/api/scene",{mode:b.dataset.m}));
+tabs.forEach((t,i)=>t.onclick=()=>tab(i));
+setInterval(()=>{if(!$("app").classList.contains("hide"))api("/api/state").then(draw).catch(e=>{if(e)$("st").textContent="Sin conexión"})},1000);
+tab(0);pin?enter():login();
+</script></body></html>

@@ -1,16 +1,24 @@
 //! La interfaz: negro sólido, vidrio gris y una luz que sigue al mouse por detrás. Rojo solo para lo que está al aire.
 //! Nada se dibuja encima de los videos (son ventanas de OBS): los ajustes se abren como una hoja en la parte de abajo.
 
+mod ajustes;
+mod consola;
 mod hojas;
+mod opciones;
 mod otras;
+mod paneles;
 mod produccion;
+mod ventanas;
 
 use crate::audio::db_a_pos;
 use crate::campo::{self, Campo};
 use crate::config::Guardado;
+use crate::atajos;
 use crate::estudio::{Estudio, Letrero, reloj, tipo};
 use crate::iconos::{Iconos, icono};
-use crate::motor::{Aparato, Motor};
+use crate::idioma::t;
+use crate::motor::{Aparato, Lugar, Motor};
+use crate::tf;
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Canvas, Context, Div, ElementId, Entity, FocusHandle,
     FontWeight, Hsla, Image, ImageFormat, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathPromptOptions,
@@ -18,6 +26,7 @@ use gpui::{
     div, ease_out_quint, fill, hsla, img, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, size,
 };
 use hojas::Hoja;
+use opciones::{Panel, Pestana};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -41,6 +50,8 @@ enum Clave {
     Previa,
     Programa,
     Mini(u32),
+    /// Una escena completa, en el Multiview.
+    Escena(u32),
 }
 
 /// Las ventanas de video. Fuera de Windows no hay.
@@ -59,12 +70,28 @@ enum Pista {
     Video,
     /// El recuadro de la Vista previa, para mover inputs.
     Previa,
+    /// Cualquier deslizador; qué hace lo dice `al_arrastrar`.
+    Libre(u64),
+    /// La gráfica del ecualizador de la consola.
+    Curva,
 }
+
+/// Una esquina del input elegido, agarrada para cambiar su tamaño.
+struct Esquina {
+    lugar: Lugar,
+    caja: (f32, f32, f32, f32),
+    lado: (f32, f32),
+}
+
+type AlArrastrar = Rc<dyn Fn(&mut Ventana, f32, &mut Cx)>;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Lado {
     Titulos,
     Biblia,
+    Voz,
+    Medios,
+    Momentos,
 }
 
 struct Campos {
@@ -76,6 +103,13 @@ struct Campos {
     clave: Entity<Campo>,
     libro: Entity<Campo>,
     cita: Entity<Campo>,
+    /// Nombre de una marca, de un preajuste...
+    marca: Entity<Campo>,
+    preajuste: Entity<Campo>,
+    pin: Entity<Campo>,
+    puerto: Entity<Campo>,
+    ip: Entity<Campo>,
+    color: Entity<Campo>,
 }
 
 const REPOSO: Duration = Duration::from_millis(1200);
@@ -202,6 +236,27 @@ pub struct Ventana {
     libro: usize,
     capitulo: u32,
     segundo: u64,
+    /// Sección abierta de los ajustes.
+    ajuste: usize,
+    pestana: Pestana,
+    panel: Option<Panel>,
+    al_arrastrar: Option<AlArrastrar>,
+    esquina: Option<Esquina>,
+    /// La acción que espera su tecla nueva.
+    capturando: Option<&'static str>,
+    /// Multiview y salidas limpias abiertas.
+    ventanas: Vec<ventanas::Otra>,
+    mesa: consola::Mesa,
+    /// Cómo queda el diseño que se está cambiando.
+    muestra: Option<Arc<Image>>,
+    /// Cuál de los colores del diseño recibe el que se elija.
+    color: usize,
+    eligiendo_letra: bool,
+    al_aire: bool,
+    letras: Vec<String>,
+    /// Dónde va el mouse mientras se arrastra algo.
+    punto: Point<Pixels>,
+    version: ajustes::Version,
 }
 
 type Cx<'a> = Context<'a, Ventana>;
@@ -209,6 +264,9 @@ type Cx<'a> = Context<'a, Ventana>;
 impl Ventana {
     fn nueva(op: &Opciones, window: &mut Window, cx: &mut Cx) -> Self {
         let g = if op.muestra || op.colores { Guardado::default() } else { Guardado::cargar() };
+        if let Some(l) = g.cfg.otro("language").as_str() {
+            crate::idioma::usar(l == "en");
+        }
         let (motor, fallo) = if op.muestra {
             (None, None)
         } else {
@@ -221,14 +279,20 @@ impl Ventana {
         let guarda = motor.is_some() && !op.colores;
         let campo = |t: &str, oculto: bool, cx: &mut Cx| cx.new(|cx| Campo::nuevo(t, oculto, cx));
         let campos = Campos {
-            nombre: campo("Nombre", false, cx),
+            nombre: campo(t("Nombre"), false, cx),
             valor: campo("", false, cx),
-            titulo: campo("Nombre", false, cx),
-            cargo: campo("Cargo o tema", false, cx),
+            titulo: campo(t("Nombre"), false, cx),
+            cargo: campo(t("Cargo o tema"), false, cx),
             servidor: campo("rtmp://servidor/app", false, cx),
-            clave: campo("Clave de transmisión", true, cx),
-            libro: campo("Buscar libro", false, cx),
+            clave: campo(t("Clave de transmisión"), true, cx),
+            libro: campo(t("Buscar libro"), false, cx),
             cita: campo("Juan 3:16", false, cx),
+            marca: campo(t("Nombre del momento"), false, cx),
+            preajuste: campo(t("Nombre del preajuste"), false, cx),
+            pin: campo("PIN", false, cx),
+            puerto: campo("8765", false, cx),
+            ip: campo("192.168.1.50", false, cx),
+            color: campo("#ffffff", false, cx),
         };
         let mut v = Self {
             e: Estudio::nuevo(motor, g, guarda),
@@ -250,18 +314,38 @@ impl Ventana {
             libro: 0,
             capitulo: 1,
             segundo: 0,
+            ajuste: 0,
+            pestana: Pestana::Lugar,
+            panel: None,
+            al_arrastrar: None,
+            esquina: None,
+            capturando: None,
+            ventanas: Vec::new(),
+            mesa: consola::Mesa::default(),
+            muestra: None,
+            color: 0,
+            eligiendo_letra: false,
+            al_aire: false,
+            letras: Vec::new(),
+            punto: Point::default(),
+            version: ajustes::Version::default(),
         };
         if let Some(t) = fallo {
-            v.e.avisar(format!("Sin motor de video. {t}"), true);
+            v.e.avisar(tf!("Sin motor de video. {}", t), true);
         }
         if op.muestra {
             v.e.de_muestra();
         }
         if op.colores {
-            crate::colores(&mut v.e);
+            crate::prueba::colores(&mut v.e);
+            v.e.cfg.poner_otro("remote_pin", "123456".into());
+            v.e.encender_remoto(true); // la prueba maneja la ventana desde la red
         }
         v.sincronizar();
         window.focus(&v.foco, cx);
+        if guarda {
+            v.buscar_version(false, cx);
+        }
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(50)).await;
@@ -292,23 +376,33 @@ impl Ventana {
         // Una vez por segundo para los relojes y los cuadros por segundo.
         let segundo = chrono::Local::now().timestamp() as u64;
         let nuevo = std::mem::replace(&mut self.segundo, segundo) != segundo;
-        if self.e.revisar() || apagar_luz || nuevo {
+        let al_aire = self.e.grabando().is_some() || self.e.transmitiendo().is_some();
+        if al_aire != self.al_aire {
+            self.al_aire = al_aire;
+            crate::despierta(al_aire);
+        }
+        let consola = self.mesa.cambio(self.e.consola.as_ref());
+        if self.e.revisar() || apagar_luz || nuevo || consola {
+            self.sincronizar(); // lo que pasó solo (la lista, el celular...) también puede cambiar los videos
+            self.e.limpiar();
             cx.notify();
         }
     }
 
     // -- videos ------------------------------------------------------------------------
 
-    /// Deja una ventana de video por cada cosa que hay que ver, apuntando a lo que toca.
+    /// Deja una ventana de video por cada cosa que hay que ver, apuntando a lo que toca. También en las otras ventanas.
     #[cfg(any(windows, feature = "revisar-windows"))]
     fn sincronizar(&mut self) {
-        let (Some(m), Some(padre)) = (self.e.motor.as_ref(), self.padre) else { return };
-        let (api, lienzo) = (m.api, (m.cfg.ancho, m.cfg.alto));
-        let mut quiero = vec![Clave::Previa, Clave::Programa];
-        quiero.extend(self.e.entradas.iter().filter(|e| e.tipo.video).map(|e| Clave::Mini(e.uid)));
+        let mut principal = vec![Clave::Previa, Clave::Programa];
+        principal.extend(self.e.entradas.iter().filter(|e| e.tipo.video).map(|e| Clave::Mini(e.uid)));
+        let Some(m) = self.e.motor.as_ref() else { return };
+        let (api, lienzo, marco) = (m.api, (m.cfg.ancho, m.cfg.alto), self.e.marco());
+        let otras = self.ventanas.iter().map(|o| (o.videos.clone(), o.padre, o.claves(&self.e)));
         let mut error = None;
-        {
-            let todas = &mut self.videos.borrow_mut().todas;
+        for (videos, padre, quiero) in std::iter::once((self.videos.clone(), self.padre, principal)).chain(otras) {
+            let Some(padre) = padre else { continue };
+            let todas = &mut videos.borrow_mut().todas;
             todas.retain(|(c, _)| quiero.contains(c));
             for c in quiero {
                 if !todas.iter().any(|t| t.0 == c) {
@@ -320,8 +414,12 @@ impl Ventana {
             }
             for (c, p) in todas.iter() {
                 match c {
-                    Clave::Previa => p.mostrar(self.e.puntero_previa()),
+                    Clave::Previa => {
+                        p.mostrar(self.e.puntero_previa());
+                        p.marcar(marco.filter(|_| padre == self.padre.unwrap_or_default()));
+                    }
                     Clave::Mini(u) => p.mostrar(self.e.puntero(*u)),
+                    Clave::Escena(u) => p.mostrar(self.e.puntero_escena(*u)),
                     Clave::Programa => {}
                 }
             }
@@ -333,53 +431,19 @@ impl Ventana {
 
     #[cfg(not(any(windows, feature = "revisar-windows")))]
     fn sincronizar(&mut self) {
-        let _ = (self.padre, self.e.puntero_previa(), self.e.puntero(0));
+        let _ = (self.padre, self.e.puntero_previa(), self.e.puntero(0), self.e.puntero_escena(0));
+        let _ = self.ventanas.iter().map(|o| (o.padre, o.claves(&self.e).len())).count();
     }
 
     /// El hueco donde va un video.
     fn video(&self, c: Clave) -> Canvas<()> {
-        let (videos, pistas) = (self.videos.clone(), self.pistas.clone());
-        canvas(
-            |_, _, _| (),
-            move |b, _, w, _| {
-                if c == Clave::Previa {
-                    pistas.borrow_mut().insert(Pista::Previa, b);
-                }
-                let mut v = videos.borrow_mut();
-                v.vistas.push(c);
-                #[cfg(any(windows, feature = "revisar-windows"))]
-                if let Some((_, p)) = v.todas.iter_mut().find(|t| t.0 == c) {
-                    let k = w.scale_factor();
-                    let en_pixeles = |b: Bounds<Pixels>| {
-                        let p = |v: Pixels| (f32::from(v) * k).round() as i32;
-                        let (x, y) = (p(b.left()), p(b.top()));
-                        [x, y, p(b.right()) - x, p(b.bottom()) - y]
-                    };
-                    p.colocar(en_pixeles(b), en_pixeles(b.intersect(&w.content_mask().bounds)));
-                }
-                #[cfg(not(any(windows, feature = "revisar-windows")))]
-                let _ = w;
-            },
-        )
-    }
-
-    /// Se pinta al final: esconde los videos que en este cuadro no tuvieron hueco.
-    fn esconder_los_demas(&self) -> Canvas<()> {
-        let videos = self.videos.clone();
-        canvas(
-            |_, _, _| (),
-            move |_, _, _, _| {
-                let mut v = videos.borrow_mut();
-                let vistas = std::mem::take(&mut v.vistas);
-                #[cfg(any(windows, feature = "revisar-windows"))]
-                v.todas.iter_mut().filter(|t| !vistas.contains(&t.0)).for_each(|t| t.1.ocultar());
-                drop(vistas);
-            },
-        )
+        hueco(&self.videos, Some(self.pistas.clone()), c)
     }
 
     fn apagar(&mut self) {
-        *self.videos.borrow_mut() = Videos::default(); // las pantallas primero: dibujan con el motor
+        // Las pantallas primero: dibujan con el motor.
+        self.ventanas.iter().for_each(|o| *o.videos.borrow_mut() = Videos::default());
+        *self.videos.borrow_mut() = Videos::default();
         self.e.apagar();
     }
 
@@ -457,41 +521,96 @@ impl Ventana {
 
     /// Abre la ventana de Windows para elegir un archivo o una carpeta.
     fn elegir_archivo(&mut self, carpeta: bool, cx: &mut Cx, f: impl FnOnce(&mut Self, PathBuf, &mut Cx) + 'static) {
-        let r = cx.prompt_for_paths(PathPromptOptions { files: !carpeta, directories: carpeta, multiple: false, prompt: None });
+        self.elegir(carpeta, false, cx, |v, mut r, cx| {
+            if let Some(r) = r.pop() {
+                f(v, r, cx);
+            }
+        });
+    }
+
+    fn elegir(&mut self, carpeta: bool, varios: bool, cx: &mut Cx, f: impl FnOnce(&mut Self, Vec<PathBuf>, &mut Cx) + 'static) {
+        let r = cx.prompt_for_paths(PathPromptOptions { files: !carpeta, directories: carpeta, multiple: varios, prompt: None });
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(mut rutas))) = r.await
-                && let Some(r) = rutas.pop()
-            {
+            if let Ok(Ok(Some(rutas))) = r.await {
+                let _ = this.update(cx, |v, cx| f(v, rutas, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Pregunta dónde guardar un archivo nuevo.
+    fn guardar_como(&mut self, nombre: &str, cx: &mut Cx, f: impl FnOnce(&mut Self, PathBuf, &mut Cx) + 'static) {
+        let r = cx.prompt_for_new_path(&self.e.cfg.carpeta, Some(nombre));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(r))) = r.await {
                 let _ = this.update(cx, |v, cx| f(v, r, cx));
             }
         })
         .detach();
     }
 
-    /// Los mismos atajos de siempre. Con el cursor en un campo solo cuentan los que llevan Ctrl.
+    /// Con el cursor en un campo solo cuentan los atajos que llevan Ctrl, Alt o una tecla F.
     fn tecla(&mut self, k: &KeyDownEvent, window: &mut Window, cx: &mut Cx) {
-        let (t, ctrl) = (k.keystroke.key.as_str(), k.keystroke.modifiers.control);
-        let n = t.parse::<usize>().ok().filter(|n| (1..=9).contains(n));
-        match (ctrl, t, n) {
-            (true, "r", _) => self.hacer(cx, Estudio::grabar_o_parar),
-            (true, "l", _) => self.titulo_o_nada(cx),
-            (true, "b", _) => self.biblia_o_nada(cx),
-            (true, _, Some(n)) if n <= 8 => self.overlay(n - 1, cx),
-            (false, "escape", _) => {
-                self.hoja = None;
-                window.focus(&self.foco, cx);
-                cx.notify();
+        let Some(t) = atajos::escrita(&k.keystroke) else { return };
+        if let Some(a) = self.capturando.take() {
+            if t != "Escape" {
+                let v = atajos::poner(self.e.cfg.otro("shortcuts"), a, if t == "Backspace" || t == "Delete" { "" } else { &t });
+                self.e.cfg.poner_otro("shortcuts", v);
+                self.e.cambio();
             }
-            _ if ctrl || !self.foco.is_focused(window) || k.is_held => {}
-            (_, "enter", _) => self.hacer(cx, |e| e.pasar("cut")),
-            (_, "space", _) => self.fundido(cx),
-            (_, _, Some(n)) => {
-                let uid = self.e.escena(self.e.previa).and_then(|s| s.items.get(n - 1)).map(|i| i.uid);
-                self.e.elegido = uid.or(self.e.elegido);
-                cx.notify();
-            }
-            _ => {}
+            return cx.notify();
         }
+        if t == "Escape" {
+            self.hoja = None;
+            window.focus(&self.foco, cx);
+            return cx.notify();
+        }
+        let m = k.keystroke.modifiers;
+        let segura = m.control || m.alt || (t.len() > 1 && t.starts_with('F'));
+        if k.is_held || (!segura && !self.foco.is_focused(window)) {
+            return;
+        }
+        if let Some(a) = atajos::accion(self.e.cfg.otro("shortcuts"), &t) {
+            self.accion(a, cx);
+        } else if let Some(n) = t.parse::<usize>().ok().filter(|n| (1..=9).contains(n)) {
+            let uid = self.e.escena(self.e.previa).and_then(|s| s.items.get(n - 1)).map(|i| i.uid);
+            self.e.elegido = uid.or(self.e.elegido);
+            self.sincronizar();
+            cx.notify();
+        }
+    }
+
+    fn accion(&mut self, a: &str, cx: &mut Cx) {
+        match a {
+            "effect" => self.fundido(cx),
+            "cut" => self.hacer(cx, |e| e.pasar("cut")),
+            "record" => self.grabar_o_parar(cx),
+            "stream" => self.transmitir_o_parar(cx),
+            "clip" => self.hacer(cx, Estudio::guardar_clip),
+            "mark" => self.marcar(cx),
+            "title" => self.titulo_o_nada(cx),
+            "bible" => self.biblia_o_nada(cx),
+            "subs" => self.hacer(cx, Estudio::correr_subtitulos),
+            "playlist_next" => self.hacer(cx, Estudio::lista_siguiente),
+            "multiview" => self.abrir_multiview(cx),
+            a => {
+                if let Some(n) = a.strip_prefix("overlay").and_then(|n| n.parse::<usize>().ok()) {
+                    self.overlay(n - 1, cx);
+                }
+            }
+        }
+    }
+
+    fn grabar_o_parar(&mut self, cx: &mut Cx) {
+        if !self.e.cerrando_archivo() {
+            self.hacer(cx, Estudio::grabar_o_parar);
+        }
+    }
+
+    fn marcar(&mut self, cx: &mut Cx) {
+        let n = self.texto(&self.campos.marca, cx);
+        self.campos.marca.update(cx, |c, cx| c.poner("", cx));
+        self.hacer(cx, |e| e.marcar(&n));
     }
 
     fn fundido(&mut self, cx: &mut Cx) {
@@ -502,7 +621,7 @@ impl Ventana {
     // -- arrastrar --------------------------------------------------------------------------------
 
     /// Hueco que recuerda dónde está una pista, para saber cuánto vale cada punto.
-    fn marcar(&self, p: Pista) -> Canvas<()> {
+    fn marcar_pista(&self, p: Pista) -> Canvas<()> {
         let pistas = self.pistas.clone();
         canvas(|_, _, _| (), move |b, _, _, _| _ = pistas.borrow_mut().insert(p, b))
     }
@@ -518,9 +637,14 @@ impl Ventana {
         }
         self.arrastre = Some(p);
         self.mouse = ev.position;
+        self.esquina = None;
         if p == Pista::Previa {
-            let (x, y, _) = self.en_lienzo(ev.position);
-            self.e.tocar(x, y);
+            let (x, y, k) = self.en_lienzo(ev.position);
+            self.esquina = self.e.esquina(x, y, k * 11.).map(|(lugar, caja, lado)| Esquina { lugar, caja, lado });
+            if self.esquina.is_none() {
+                self.e.tocar(x, y);
+            }
+            self.sincronizar();
             cx.notify();
         } else {
             self.llevar(ev.position, cx);
@@ -538,15 +662,31 @@ impl Ventana {
 
     fn llevar(&mut self, a: Point<Pixels>, cx: &mut Cx) {
         let Some(p) = self.arrastre else { return };
+        self.punto = a;
         let Some(b) = self.pistas.borrow().get(&p).copied() else { return };
         let sube = ((b.bottom() - a.y) / b.size.height).clamp(0., 1.);
         match p {
             Pista::Canal(u) => self.e.canal(u, |c| c.vol = crate::audio::pos_a_vol(sube)),
             Pista::Maestro => self.e.maestro(crate::audio::pos_a_vol(sube)),
             Pista::Video => self.e.video_ir(((a.x - b.left()) / b.size.width).clamp(0., 1.)),
+            Pista::Libre(_) => {
+                if let Some(f) = self.al_arrastrar.clone() {
+                    f(self, ((a.x - b.left()) / b.size.width).clamp(0., 1.), cx);
+                }
+            }
+            Pista::Curva => {
+                let parte = ((a.x - b.left()) / b.size.width).clamp(0., 1.);
+                self.mover_curva(parte, sube);
+            }
+            Pista::Previa if let Some(q) = &self.esquina => {
+                let (x, y, _) = self.en_lienzo(a);
+                self.e.estirar(q.lugar, q.caja, q.lado, (x, y));
+                self.sincronizar();
+            }
             Pista::Previa => {
                 let k = self.en_lienzo(a).2;
                 self.e.mover(f32::from(a.x - self.mouse.x) * k, f32::from(a.y - self.mouse.y) * k);
+                self.sincronizar();
             }
         }
         cx.notify();
@@ -559,14 +699,25 @@ impl Ventana {
         let cerrando = self.e.cerrando_archivo();
         let (texto, problema) = self.e.mensaje.clone();
         let mut estado = Vec::new();
-        estado.extend(graba.map(|d| format!("Grabando {}", reloj(d))));
-        estado.extend(transmite.map(|d| format!("EN VIVO {}", reloj(d))));
+        estado.extend(graba.map(|d| tf!("Grabando {}", reloj(d))));
+        estado.extend(transmite.map(|d| tf!("EN VIVO {}", reloj(d))));
         let datos = self.e.motor.as_ref().map(|m| {
-            let ((fps, ms), perdidos) = (m.fps(), m.cuadros_perdidos());
-            let mal = if perdidos > 0 { format!("   Perdidos {perdidos}") } else { String::new() };
-            format!("FPS {fps:.0}   Render {ms:.0} ms{mal}")
+            let (fps, ms) = m.fps();
+            let (mut x, mut mal) = (format!("{fps:.0} FPS   {ms:.0} ms"), false);
+            if let Some((total, perdidos, congestion, reconectando)) = m.salud() {
+                mal = reconectando || congestion > 0.5 || perdidos * 50 > total.max(1);
+                x = if reconectando {
+                    t("Reconectando").to_string()
+                } else if perdidos > 0 {
+                    format!("{x}   {}", tf!("{} cuadros perdidos", perdidos))
+                } else {
+                    x
+                };
+            }
+            (x, mal)
         });
-        let max = if window.is_maximized() { "Restaurar" } else { "Maximizar" };
+        let clips = self.e.clips_listos().then(|| self.e.clip_segundos());
+        let max = if window.is_maximized() { t("Restaurar") } else { t("Maximizar") };
         div()
             .h(px(36.))
             .flex()
@@ -587,24 +738,27 @@ impl Ventana {
                     .children(estado.into_iter().map(|t| div().flex_none().font_weight(FontWeight::SEMIBOLD).child(t)))
                     .child(div().min_w_0().truncate().text_color(if problema { rojo() } else { gris() }).child(texto)),
             )
-            .children(datos.map(|d| div().flex_none().text_size(px(12.)).text_color(gris()).child(d)))
+            .children(datos.map(|(d, mal)| div().flex_none().text_size(px(12.)).text_color(if mal { rojo() } else { gris() }).child(d)))
             .child(self.selector(cx))
+            .child(redondo("multiview", "cuadricula").on_click(cx.listener(|v, _, _, cx| v.abrir_multiview(cx))))
             .child(redondo("ajustes", "ajustes").on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Ajustes, cx))))
+            .children(clips.map(|s| {
+                boton("clip", Tono::Vidrio)
+                    .child(icono("clip", blanco(0.95)))
+                    .child(tf!("Clip {} s", s))
+                    .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::guardar_clip)))
+            }))
             .child(
                 boton("grabar", if graba.is_some() { Tono::Rojo } else { Tono::Vidrio })
                     .when(cerrando, |b| b.opacity(0.5))
                     .child(div().size(px(9.)).map(|d| if graba.is_some() { d.rounded(px(2.)).bg(blanco(1.)) } else { d.rounded_full().bg(rojo()) }))
-                    .child(if graba.is_some() { "Detener grabación" } else if cerrando { "Guardando" } else { "Grabar" })
-                    .on_click(cx.listener(|v, _, _, cx| {
-                        if !v.e.cerrando_archivo() {
-                            v.hacer(cx, Estudio::grabar_o_parar);
-                        }
-                    })),
+                    .child(if graba.is_some() { t("Detener grabación") } else if cerrando { t("Guardando") } else { t("Grabar") })
+                    .on_click(cx.listener(|v, _, _, cx| v.grabar_o_parar(cx))),
             )
             .child(
                 boton("transmitir", if transmite.is_some() { Tono::Rojo } else { Tono::Vidrio })
                     .child(icono("antena", blanco(0.95)))
-                    .child(if transmite.is_some() { "Detener transmisión" } else { "Transmitir" })
+                    .child(if transmite.is_some() { t("Detener transmisión") } else { t("Transmitir") })
                     .on_click(cx.listener(|v, _, _, cx| v.transmitir_o_parar(cx))),
             )
             .children([("minimizar", "Minimizar", WindowControlArea::Min), ("maximizar", max, WindowControlArea::Max), ("cerrar", "Cerrar", WindowControlArea::Close)].map(
@@ -632,7 +786,7 @@ impl Ventana {
                 Animation::new(Duration::from_millis(380)).with_easing(ease_out_quint()),
                 move |g, t| g.left(px(2. + de + (a - de) * t)),
             ))
-            .children(["Biblia", "Producción", "Audio"].into_iter().enumerate().map(|(i, t)| {
+            .children([t("Biblia"), t("Producción"), t("Audio")].into_iter().enumerate().map(|(i, t)| {
                 div()
                     .id(("seccion", i))
                     .relative()
@@ -722,8 +876,57 @@ impl Render for Ventana {
                         move |d, t| d.left(px(lado * (1. - t))).opacity(0.2 + 0.8 * t),
                     )),
             )
-            .child(self.esconder_los_demas().absolute().size_0())
+            .child(esconder_los_demas(&self.videos).absolute().size_0())
     }
+}
+
+/// El hueco donde va un video. `pistas`: recuerda dónde quedó la Vista previa, para poder mover cosas en ella.
+fn hueco(videos: &Rc<RefCell<Videos>>, pistas: Option<Rc<RefCell<HashMap<Pista, Bounds<Pixels>>>>>, c: Clave) -> Canvas<()> {
+    let videos = videos.clone();
+    canvas(
+        |_, _, _| (),
+        move |b, _, w, _| {
+            if let Some(p) = pistas.as_ref().filter(|_| c == Clave::Previa) {
+                p.borrow_mut().insert(Pista::Previa, b);
+            }
+            let mut v = videos.borrow_mut();
+            v.vistas.push(c);
+            #[cfg(any(windows, feature = "revisar-windows"))]
+            if let Some((_, p)) = v.todas.iter_mut().find(|t| t.0 == c) {
+                let k = w.scale_factor();
+                let en_pixeles = |b: Bounds<Pixels>| {
+                    let p = |v: Pixels| (f32::from(v) * k).round() as i32;
+                    let (x, y) = (p(b.left()), p(b.top()));
+                    [x, y, p(b.right()) - x, p(b.bottom()) - y]
+                };
+                p.colocar(en_pixeles(b), en_pixeles(b.intersect(&w.content_mask().bounds)));
+            }
+            #[cfg(not(any(windows, feature = "revisar-windows")))]
+            let _ = w;
+        },
+    )
+}
+
+/// Se pinta al final: esconde los videos que en este cuadro no tuvieron hueco.
+fn esconder_los_demas(videos: &Rc<RefCell<Videos>>) -> Canvas<()> {
+    let videos = videos.clone();
+    canvas(
+        |_, _, _| (),
+        move |_, _, _, _| {
+            let mut v = videos.borrow_mut();
+            let vistas = std::mem::take(&mut v.vistas);
+            #[cfg(any(windows, feature = "revisar-windows"))]
+            v.todas.iter_mut().filter(|t| !vistas.contains(&t.0)).for_each(|t| t.1.ocultar());
+            drop(vistas);
+        },
+    )
+}
+
+#[cfg(test)]
+pub fn textos_de_tablas() -> impl Iterator<Item = &'static str> {
+    ajustes::SECCIONES.iter().map(|s| s.0).chain(consola::TIPOS.iter().map(|t| t.1)).chain([
+        "Izquierda", "Centro", "Derecha", "Color del texto", "Color de la caja", "Color del detalle", "Guardar texto", "Guardar .srt",
+    ])
 }
 
 /// El HWND de la ventana de GPUI.

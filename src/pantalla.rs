@@ -1,12 +1,14 @@
 //! Una ventana hija de Windows dentro de la ventana de GPUI, donde libobs dibuja el video directo desde la gráfica.
 //! GPUI pinta por debajo de las ventanas hijas, así que el video siempre queda encima de la interfaz.
 
+use crate::tf;
+use crate::idioma::t;
 use crate::ffi::{Api, InitData, Obj};
 use crate::motor::encajar;
 use std::ffi::c_void;
 use std::ptr::null_mut;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicPtr, AtomicU32, Ordering};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -25,6 +27,8 @@ struct Dibujo {
     fuente: AtomicPtr<c_void>,
     /// Dónde empieza y cuánto mide el video completo respecto a la ventana, que puede mostrar solo un trozo.
     todo: [AtomicI32; 4],
+    /// El recuadro del input elegido, en píxeles del lienzo (ancho 0 = ninguno).
+    marco: [AtomicU32; 4],
 }
 
 pub struct Pantalla {
@@ -46,6 +50,34 @@ unsafe extern "system" fn mensajes(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRE
     unsafe { DefWindowProcW(h, m, w, l) }
 }
 
+/// Rectángulo de un color, en píxeles del lienzo.
+unsafe fn tira(a: &Api, x: f32, y: f32, w: f32, h: f32) {
+    unsafe {
+        (a.gs_matrix_push)();
+        (a.gs_matrix_translate3f)(x, y, 0.0);
+        (a.gs_draw_sprite)(null_mut(), 0, w.max(1.0) as u32, h.max(1.0) as u32);
+        (a.gs_matrix_pop)();
+    }
+}
+
+/// El borde del input elegido y sus cuatro esquinas para estirarlo. `p`: píxeles del lienzo por cada uno de la ventana.
+unsafe fn marcar(a: &Api, [cx, cy, w, h]: [f32; 4], p: f32) {
+    unsafe {
+        let solido = (a.obs_get_base_effect)(3);
+        (a.gs_effect_set_color)((a.gs_effect_get_param_by_name)(solido, c"color".as_ptr()), 0xFFFF_FFFF);
+        let (x, y, g, m) = (cx - w / 2.0, cy - h / 2.0, 2.0 * p, 10.0 * p);
+        while (a.gs_effect_loop)(solido, c"Solid".as_ptr()) {
+            tira(a, x, y, w, g);
+            tira(a, x, y + h - g, w, g);
+            tira(a, x, y, g, h);
+            tira(a, x + w - g, y, g, h);
+            for (ex, ey) in [(x, y), (x + w, y), (x, y + h), (x + w, y + h)] {
+                tira(a, ex - m / 2.0, ey - m / 2.0, m, m);
+            }
+        }
+    }
+}
+
 unsafe extern "C" fn dibujar(param: *mut c_void, _: u32, _: u32) {
     // SAFETY: `Pantalla` quita este dibujo antes de soltar el `Dibujo`.
     let d = unsafe { &*param.cast::<Dibujo>() };
@@ -65,6 +97,10 @@ unsafe extern "C" fn dibujar(param: *mut c_void, _: u32, _: u32) {
             (a.obs_render_main_texture)();
         } else {
             (a.obs_source_video_render)(fuente);
+            let m = [0, 1, 2, 3].map(|i| f32::from_bits(d.marco[i].load(Ordering::Relaxed)));
+            if m[2] > 0.0 {
+                marcar(a, m, d.lienzo.0 as f32 / w.max(1) as f32);
+            }
         }
         (a.gs_projection_pop)();
     }
@@ -109,15 +145,15 @@ impl Pantalla {
                 std::ptr::null(),
             );
             if hwnd.is_null() {
-                return Err(format!("Windows no creó la ventana del video: {}", std::io::Error::last_os_error()));
+                return Err(tf!("Windows no creó la ventana del video: {}", std::io::Error::last_os_error()));
             }
             let datos = InitData { hwnd, cx: 16, cy: 9, num_backbuffers: 1, format: 5, zsformat: 0, adapter: 0 };
             let display = (api.obs_display_create)(&datos, 0xFF00_0000);
             if display.is_null() {
                 DestroyWindow(hwnd);
-                return Err("El motor no pudo dibujar en la ventana del video.".into());
+                return Err(t("El motor no pudo dibujar en la ventana del video.").into());
             }
-            let dibujo = Box::new(Dibujo { api, lienzo, programa, fuente: AtomicPtr::new(null_mut()), todo: Default::default() });
+            let dibujo = Box::new(Dibujo { api, lienzo, programa, fuente: AtomicPtr::new(null_mut()), todo: Default::default(), marco: Default::default() });
             (api.obs_display_set_enabled)(display, false);
             (api.obs_display_add_draw_callback)(display, dibujar, (&raw const *dibujo).cast_mut().cast());
             Ok(Self { hwnd, display, dibujo, lugar: None, encendida: false })
@@ -127,6 +163,12 @@ impl Pantalla {
     /// Qué fuente se ve (solo en la Vista previa). NULL deja la pantalla en negro.
     pub fn mostrar(&self, fuente: Obj) {
         self.dibujo.fuente.store(fuente, Ordering::Release);
+    }
+
+    /// El recuadro que se dibuja encima: (centro x, centro y, ancho, alto).
+    pub fn marcar(&self, m: Option<(f32, f32, f32, f32)>) {
+        let (x, y, w, h) = m.unwrap_or_default();
+        self.dibujo.marco.iter().zip([x, y, w, h]).for_each(|(a, v)| a.store(v.to_bits(), Ordering::Relaxed));
     }
 
     /// Pone el video en su sitio, en píxeles reales de la ventana. `visto` es el trozo que queda a la vista

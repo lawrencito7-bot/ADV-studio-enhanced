@@ -1,6 +1,7 @@
 //! Lo que se guarda entre una vez y otra. Usa el mismo formato que el ADV Studio en Python (config.json).
 //! La primera vez copia de ahí los inputs, las escenas y los ajustes; ese archivo nunca se modifica.
 
+use crate::tf;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
@@ -66,16 +67,16 @@ fn archivo() -> PathBuf {
     carpeta_datos().join("config.json")
 }
 
-fn archivo_python() -> PathBuf {
-    std::env::var_os("APPDATA")
-        .map_or_else(|| casa().join(".adv-transmiter-studio"), |b| PathBuf::from(b).join("ADV-Transmiter-Studio"))
-        .join("config.json")
+/// Donde guarda sus cosas el ADV Studio en Python.
+pub fn carpeta_python() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|b| PathBuf::from(b).join("ADV-Transmiter-Studio"))
 }
 
 impl Guardado {
     /// Lo propio si existe; si no, lo del ADV Studio actual; si no, lo de fábrica.
     pub fn cargar() -> Self {
-        Self::de(&[archivo(), archivo_python()])
+        let python = carpeta_python().unwrap_or_else(|| casa().join(".adv-transmiter-studio"));
+        Self::de(&[archivo(), python.join("config.json")])
     }
 
     fn de(rutas: &[PathBuf]) -> Self {
@@ -135,7 +136,7 @@ impl Guardado {
 
     /// Escribe primero un archivo aparte, para no dejar el bueno a medias si algo falla.
     pub fn guardar(&self) -> Result<(), String> {
-        self.guardar_en(&archivo()).map_err(|e| format!("No se pudieron guardar los cambios: {e}"))
+        self.guardar_en(&archivo()).map_err(|e| tf!("No se pudieron guardar los cambios: {}", e))
     }
 
     fn guardar_en(&self, ruta: &Path) -> std::io::Result<()> {

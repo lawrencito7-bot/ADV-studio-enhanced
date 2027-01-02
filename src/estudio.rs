@@ -1,22 +1,39 @@
 //! El estado del programa: inputs, escenas, overlays, mezclador, títulos y Biblia.
 //! Con `motor: None` funciona igual pero sin video (sirve para ver la interfaz sin Windows y para las pruebas).
 
+mod extras;
+mod textos;
+mod voces;
+
 use crate::audio::{PISO, tras_fader};
 use crate::biblia::{Biblia, Pasaje};
 use crate::config::{Config, Guardado};
 use crate::ffi::Obj;
+use crate::idioma::t;
+use crate::medios::{Lista, Subtitulos};
+use crate::momentos::{Clase, Momentos};
 use crate::motor::{Aparato, Aviso, EscenaObs, FuenteObs, Lugar, Motor, OVERLAYS, OverlayObs};
+use crate::propiedades::Filtro;
+use crate::remoto::Remoto;
+use crate::tarjeta::Pincel;
+use crate::tf;
+use crate::voz::{Descarga, Sesion};
+use crate::xair::Consola;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+
+pub use extras::{EFECTOS_AUDIO, Objetivo};
 
 pub struct Tipo {
     /// Como se guarda en config.json.
     pub clave: &'static str,
     pub nombre: &'static str,
     /// Nombre con el que se numeran los nuevos.
-    base: &'static str,
+    pub base: &'static str,
     /// Nombres internos de OBS, en orden de preferencia.
     obs: &'static [&'static str],
     pub video: bool,
@@ -24,17 +41,20 @@ pub struct Tipo {
     pub aparato: Option<&'static str>,
 }
 
-pub const TIPOS: [Tipo; 9] = [
+pub const TIPOS: [Tipo; 11] = [
     Tipo { clave: "camera", nombre: "Cámara o capturadora", base: "Cámara", obs: &["dshow_input"], video: true, aparato: Some("video_device_id") },
     Tipo { clave: "screen", nombre: "Pantalla", base: "Pantalla", obs: &["monitor_capture"], video: true, aparato: Some("monitor_id") },
+    Tipo { clave: "window", nombre: "Ventana de un programa", base: "Ventana", obs: &["window_capture"], video: true, aparato: Some("window") },
     Tipo { clave: "image", nombre: "Imagen", base: "Imagen", obs: &["image_source"], video: true, aparato: None },
     Tipo { clave: "video", nombre: "Video", base: "Video", obs: &["ffmpeg_source"], video: true, aparato: None },
     Tipo { clave: "stream", nombre: "Stream por red", base: "Stream", obs: &["ffmpeg_source"], video: true, aparato: None },
     Tipo { clave: "text", nombre: "Texto", base: "Texto", obs: TEXTO, video: true, aparato: None },
     Tipo { clave: "mic", nombre: "Micrófono o consola", base: "Micrófono", obs: &["wasapi_input_capture"], video: false, aparato: Some("device_id") },
     Tipo { clave: "desktop_audio", nombre: "Audio de la PC", base: "Audio PC", obs: &["wasapi_output_capture"], video: false, aparato: Some("device_id") },
+    Tipo { clave: "wifi", nombre: "Audio por WiFi", base: "WiFi", obs: &[crate::red_audio::TIPO], video: false, aparato: None },
     Tipo { clave: "color", nombre: "Color", base: "Color", obs: &["color_source_v3"], video: true, aparato: None },
 ];
+const IMAGEN: &[&str] = &["image_source"];
 const TEXTO: &[&str] = &["text_gdiplus_v3", "text_gdiplus_v2", "text_gdiplus"];
 
 pub fn tipo(clave: &str) -> Option<&'static Tipo> {
@@ -50,7 +70,7 @@ pub struct Entrada {
     pub tipo: &'static Tipo,
     pub nombre: String,
     ajustes: Value,
-    filtros: Vec<Value>,
+    pub filtros: Vec<Filtro>,
     obs: Option<FuenteObs>,
     /// Puede sonar y su canal está en el mezclador.
     pub con_audio: bool,
@@ -63,6 +83,12 @@ pub struct Entrada {
     pub rutas: u32,
     /// dB después del fader, con caída suave.
     pub nivel: f32,
+}
+
+impl Entrada {
+    pub fn ajustes(&self) -> &Value {
+        &self.ajustes
+    }
 }
 
 pub struct Elemento {
@@ -85,6 +111,7 @@ pub struct Escena {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Letrero {
     Biblia,
+    Subtitulos,
     Titulo,
 }
 
@@ -93,6 +120,7 @@ impl Letrero {
     pub fn canal(self) -> usize {
         match self {
             Self::Biblia => 5,
+            Self::Subtitulos => 6,
             Self::Titulo => 7,
         }
     }
@@ -118,6 +146,21 @@ pub struct AjusteOverlay {
 impl Default for AjusteOverlay {
     fn default() -> Self {
         Self { pos: "full".into(), tam: 40.0, efecto: "fade".into(), ms: 500, x: 0.5, y: 0.85 }
+    }
+}
+
+impl AjusteOverlay {
+    fn de_json(a: &Value) -> Self {
+        let d = Self::default();
+        let num = |k: &str, v: f32, min: f32, max: f32| a[k].as_f64().map_or(v, |x| (x as f32).clamp(min, max));
+        Self {
+            pos: a["pos"].as_str().unwrap_or(&d.pos).into(),
+            tam: num("size", d.tam, 5.0, 100.0),
+            efecto: a["key"].as_str().unwrap_or(&d.efecto).into(),
+            ms: num("ms", 500.0, 0.0, 5000.0) as u32,
+            x: num("x", d.x, 0.0, 1.0),
+            y: num("y", d.y, 0.0, 1.0),
+        }
     }
 }
 
@@ -149,10 +192,17 @@ enum Suelta {
     Escena(EscenaObs),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Diseno {
-    Franja,
-    Completa,
+/// Un pasaje largo repartido en páginas: texto y cita de cada una, la que se ve y cuándo toca la siguiente.
+struct Paginas {
+    lista: Vec<(String, String)>,
+    i: usize,
+    cambia: Instant,
+}
+
+/// La descarga del modelo de voz, en otro hilo.
+pub struct Bajando {
+    pub datos: Arc<Descarga>,
+    fin: Receiver<Result<PathBuf, String>>,
 }
 
 pub struct Estudio {
@@ -171,7 +221,21 @@ pub struct Estudio {
     pub biblia: Option<Biblia>,
     pub pasaje: Option<Pasaje>,
     pub mostrados: Vec<Pasaje>,
-    pub diseno: Diseno,
+    paginas: Option<Paginas>,
+    /// Dibuja versículos y títulos. Se crea la primera vez que hace falta.
+    pincel: Option<Pincel>,
+    /// Las imágenes se alternan en dos archivos: con la misma ruta el motor no vuelve a leer.
+    turno: [bool; 2],
+    /// El título que se ve: nombre y cargo.
+    titulo: (String, String),
+    pub subtitulos: Subtitulos,
+    pub lista: Lista,
+    lista_desde: Option<Instant>,
+    pub momentos: Momentos,
+    pub voz: Sesion,
+    pub bajando: Option<Bajando>,
+    pub remoto: Option<Remoto>,
+    pub consola: Option<Consola>,
     /// Lo último que pasó, para la barra de arriba, y si es un problema.
     pub mensaje: (String, bool),
     letreros: Vec<(Letrero, FuenteObs)>,
@@ -247,6 +311,7 @@ pub fn ajustes_de(tipo: &Tipo, valor: &str) -> Value {
             json!({"is_local_file": false, "input": url, "buffering_mb": 2, "ffmpeg_options": opciones, "hw_decode": true,
                    "restart_on_activate": false, "close_when_inactive": false})
         }
+        "wifi" => json!({"port": valor.trim().parse::<u16>().unwrap_or(crate::red_audio::PUERTO)}),
         "text" => ajustes_texto(valor, (1600.0, 260.0), 90, 65),
         "color" => json!({"color": valor.parse::<u32>().unwrap_or(0xFF00_0000), "width": 1920, "height": 1080}),
         _ => tipo.aparato.map_or(json!({}), |p| json!({p: valor})),
@@ -271,8 +336,19 @@ impl Estudio {
             biblia: None,
             pasaje: None,
             mostrados: Vec::new(),
-            diseno: Diseno::Franja,
-            mensaje: ("Listo".into(), false),
+            paginas: None,
+            pincel: None,
+            turno: [false; 2],
+            titulo: Default::default(),
+            subtitulos: Subtitulos::default(),
+            lista: Lista::default(),
+            lista_desde: None,
+            momentos: Momentos::default(),
+            voz: Sesion::default(),
+            bajando: None,
+            remoto: None,
+            consola: None,
+            mensaje: (t("Listo").into(), false),
             letreros: Vec::new(),
             basura: Vec::new(),
             sin_abrir: Vec::new(),
@@ -316,6 +392,11 @@ impl Estudio {
         self.escena(self.previa).and_then(|e| e.obs.as_ref()).map_or(null_mut(), |o| o.salida)
     }
 
+    /// Una escena completa, para el Multiview.
+    pub fn puntero_escena(&self, uid: u32) -> Obj {
+        self.escena(Some(uid)).and_then(|e| e.obs.as_ref()).map_or(null_mut(), |o| o.salida)
+    }
+
     /// Lo que dibuja la miniatura de un input.
     pub fn puntero(&self, uid: u32) -> Obj {
         self.entrada(uid).and_then(|e| e.obs.as_ref()).map_or(null_mut(), |o| o.salida)
@@ -336,7 +417,7 @@ impl Estudio {
 
     fn crear_entrada(&mut self, t: &'static Tipo, nombre: &str, ajustes: Value) -> Result<u32, String> {
         let nombre = match nombre.trim() {
-            "" => (1..).map(|n| format!("{} {n}", t.base)).find(|n| self.entradas.iter().all(|e| e.nombre != *n)).unwrap_or_default(),
+            "" => (1..).map(|n| format!("{} {n}", crate::idioma::t(t.base))).find(|n| self.entradas.iter().all(|e| e.nombre != *n)).unwrap_or_default(),
             n => n.to_string(),
         };
         let canales: Vec<u32> = self.entradas.iter().filter_map(|e| e.obs.as_ref()).map(FuenteObs::canal).collect();
@@ -374,7 +455,7 @@ impl Estudio {
                 if t.video {
                     self.poner_en_escena(self.previa, uid);
                 }
-                self.avisar(format!("{n} agregado"), false);
+                self.avisar(tf!("{} agregado", n), false);
                 self.cambio();
                 Some(uid)
             }
@@ -400,7 +481,7 @@ impl Estudio {
     /// Cierra un input y lo saca de todas las escenas y overlays.
     pub fn eliminar(&mut self, uid: u32) {
         if self.esta_al_aire(uid) {
-            return self.avisar("Ese input está al aire. Cambia a otra escena antes de quitarlo", true);
+            return self.avisar(t("Ese input está al aire. Cambia a otra escena antes de quitarlo"), true);
         }
         for s in 0..self.escenas.len() {
             let escena = self.escenas[s].uid;
@@ -411,10 +492,14 @@ impl Estudio {
                 self.vaciar_overlay(n);
             }
         }
+        if self.voz.escucha.as_ref().is_some_and(|v| v.uid == uid) {
+            self.callar_voz();
+        }
         if let Some(i) = self.entradas.iter().position(|e| e.uid == uid) {
-            let e = self.entradas.remove(i);
+            let mut e = self.entradas.remove(i);
+            self.soltar_filtros(&mut e);
             self.basura.extend(e.obs.map(Suelta::Fuente));
-            self.avisar(format!("{} eliminado", e.nombre), false);
+            self.avisar(tf!("{} eliminado", e.nombre), false);
         }
         self.monitoreo();
         self.cambio();
@@ -438,7 +523,7 @@ impl Estudio {
     pub fn nueva_escena(&mut self, nombre: &str) -> u32 {
         let uid = self.uid();
         let nombre = match nombre.trim() {
-            "" => (1..).map(|n| format!("Escena {n}")).find(|n| self.escenas.iter().all(|e| e.nombre != *n)).unwrap_or_default(),
+            "" => (1..).map(|n| tf!("Escena {}", n)).find(|n| self.escenas.iter().all(|e| e.nombre != *n)).unwrap_or_default(),
             n => n.to_string(),
         };
         let obs = self.motor.as_mut().map(Motor::crear_escena);
@@ -456,7 +541,7 @@ impl Estudio {
 
     pub fn duplicar_escena(&mut self, uid: u32) {
         let Some(s) = self.escena(Some(uid)) else { return };
-        let (nombre, items) = (format!("{} copia", s.nombre), s.items.iter().map(|i| (i.uid, i.lugar, i.visible)).collect::<Vec<_>>());
+        let (nombre, items) = (tf!("{} copia", s.nombre), s.items.iter().map(|i| (i.uid, i.lugar, i.visible)).collect::<Vec<_>>());
         let nueva = self.nueva_escena(&nombre);
         for (u, l, v) in items {
             self.poner(nueva, u, l, v, false);
@@ -466,7 +551,7 @@ impl Estudio {
 
     pub fn eliminar_escena(&mut self, uid: u32) {
         if self.en_vivo == Some(uid) {
-            return self.avisar("Esa escena está en vivo. Cambia a otra antes de quitarla", true);
+            return self.avisar(t("Esa escena está en vivo. Cambia a otra antes de quitarla"), true);
         }
         let Some(i) = self.escenas.iter().position(|e| e.uid == uid) else { return };
         let s = self.escenas.remove(i);
@@ -475,7 +560,7 @@ impl Estudio {
             self.previa = self.en_vivo;
             self.elegido = None;
         }
-        self.avisar(format!("{} eliminada", s.nombre), false);
+        self.avisar(tf!("{} eliminada", s.nombre), false);
         self.cambio();
     }
 
@@ -491,7 +576,7 @@ impl Estudio {
     pub fn poner_en_escena(&mut self, escena: Option<u32>, uid: u32) {
         let Some(s) = self.escena(escena) else { return };
         if s.items.iter().any(|i| i.uid == uid) {
-            return self.avisar("Ese input ya está en esta escena", true);
+            return self.avisar(t("Ese input ya está en esta escena"), true);
         }
         let lugar = if s.items.is_empty() { Lugar::COMPLETA } else { Lugar::Ajustada { pct: 50.0, x: 0.0, y: 0.0 } };
         let escena = s.uid;
@@ -586,6 +671,36 @@ impl Estudio {
         })
     }
 
+    /// El recuadro del input elegido: (centro x, centro y, ancho, alto) en píxeles del lienzo.
+    pub fn marco(&self) -> Option<(f32, f32, f32, f32)> {
+        let s = self.escena(self.previa)?;
+        s.items.iter().find(|i| Some(i.uid) == self.elegido && i.visible).and_then(|i| self.caja(i))
+    }
+
+    /// Si hay una esquina del elegido cerca del punto: su lugar y su recuadro de ahora, y qué esquina es.
+    pub fn esquina(&self, x: f32, y: f32, margen: f32) -> Option<(Lugar, (f32, f32, f32, f32), (f32, f32))> {
+        let caja = self.marco()?;
+        let i = self.escena(self.previa)?.items.iter().find(|i| Some(i.uid) == self.elegido && !i.bloqueado)?;
+        let lado = [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)].into_iter().find(|(a, b)| {
+            (caja.0 + a * caja.2 / 2. - x).abs() <= margen && (caja.1 + b * caja.3 / 2. - y).abs() <= margen
+        })?;
+        Some((i.lugar, caja, lado))
+    }
+
+    /// Lleva una esquina a un punto sin deformar; la esquina contraria no se mueve.
+    pub fn estirar(&mut self, lugar: Lugar, (cx, cy, w, h): (f32, f32, f32, f32), (a, b): (f32, f32), (x, y): (f32, f32)) {
+        let Some(uid) = self.elegido else { return };
+        let fija = (cx - a * w / 2., cy - b * h / 2.);
+        let k = ((x - fija.0) * a / w).max((y - fija.1) * b / h).max(24. / w);
+        let (dx, dy) = (fija.0 + a * w * k / 2. - cx, fija.1 + b * h * k / 2. - cy);
+        self.editar(uid, |i| {
+            i.lugar = match lugar {
+                Lugar::Libre { x, y, sx, sy } => Lugar::Libre { x: x + dx, y: y + dy, sx: sx * k, sy: sy * k },
+                Lugar::Ajustada { pct, x, y } => Lugar::Ajustada { pct: pct * k, x: x + dx, y: y + dy },
+            }
+        });
+    }
+
     /// Elige el input de más arriba bajo un punto de la Vista previa (en píxeles del lienzo).
     pub fn tocar(&mut self, x: f32, y: f32) -> bool {
         let hay = self.escena(self.previa).and_then(|s| {
@@ -626,16 +741,17 @@ impl Estudio {
     /// Lo de Vista previa pasa a En vivo, y lo que estaba En vivo vuelve a Vista previa.
     pub fn pasar(&mut self, efecto: &str) {
         let Some(uid) = self.previa.filter(|p| Some(*p) != self.en_vivo) else {
-            return self.avisar("Esa escena ya está en vivo. Elige otra", true);
+            return self.avisar(t("Esa escena ya está en vivo. Elige otra"), true);
         };
         if !self.mandar(uid, efecto) {
-            return self.avisar("Espera a que termine la transición", true);
+            return self.avisar(t("Espera a que termine la transición"), true);
         }
         self.previa = self.en_vivo.replace(uid).or(Some(uid));
         self.elegido = None;
         self.monitoreo();
         let n = self.escena(Some(uid)).map_or(String::new(), |e| e.nombre.clone());
-        self.avisar(format!("{n} en vivo"), false);
+        self.momento(Clase::Escena, &n);
+        self.avisar(tf!("{} en vivo", n), false);
     }
 
     // -- overlays --------------------------------------------------------------------------
@@ -650,8 +766,9 @@ impl Estudio {
     pub fn nombre_overlay(&self, n: usize) -> Option<String> {
         Some(match self.overlays[n].contenido? {
             Contenido::Entrada(u) => self.entrada(u)?.nombre.clone(),
-            Contenido::Letrero(Letrero::Biblia) => "Biblia".into(),
-            Contenido::Letrero(Letrero::Titulo) => "Título".into(),
+            Contenido::Letrero(Letrero::Biblia) => t("Biblia").into(),
+            Contenido::Letrero(Letrero::Subtitulos) => t("Subtítulos").into(),
+            Contenido::Letrero(Letrero::Titulo) => t("Título").into(),
         })
     }
 
@@ -729,108 +846,6 @@ impl Estudio {
                 o.puesto = Some(l);
             }
         }
-    }
-
-    // -- letreros: Biblia y títulos ----------------------------------------------------------
-
-    fn mostrar_letrero(&mut self, l: Letrero, ajustes: &Value, pos: &str, tam: f32) {
-        let n = l.canal();
-        match (self.letreros.iter().find(|x| x.0 == l), &mut self.motor) {
-            (Some((_, f)), Some(m)) => m.actualizar(f.fuente, ajustes),
-            (None, Some(m)) => match m.abrir(TEXTO, "letrero", ajustes, true, &[]) {
-                Ok(f) => self.letreros.push((l, f)),
-                Err(e) => return self.avisar(e, true),
-            },
-            _ => {}
-        }
-        let a = &mut self.overlays[n].ajuste;
-        (a.pos, a.tam, a.ms) = (pos.into(), tam, 300);
-        self.asignar_overlay(n, Contenido::Letrero(l));
-        self.acomodar_overlays();
-        if !self.overlays[n].activo {
-            self.alternar_overlay(n);
-        }
-    }
-
-    pub fn letrero_visible(&self, l: Letrero) -> bool {
-        let o = &self.overlays[l.canal()];
-        o.activo && o.contenido == Some(Contenido::Letrero(l))
-    }
-
-    pub fn ocultar_letrero(&mut self, l: Letrero) {
-        if self.letrero_visible(l) {
-            self.alternar_overlay(l.canal());
-        }
-    }
-
-    pub fn mostrar_titulo(&mut self, nombre: &str, cargo: &str) {
-        let t = [nombre.trim(), cargo.trim()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");
-        if t.is_empty() {
-            return self.avisar("Escribe primero el nombre", true);
-        }
-        let par = (nombre.trim().to_string(), cargo.trim().to_string());
-        if !self.cfg.titulos.contains(&par) {
-            self.cfg.titulos.push(par);
-            self.cambio();
-        }
-        self.mostrar_letrero(Letrero::Titulo, &ajustes_texto(&t, (1000.0, 200.0), 64, 70), "bl", 42.0);
-    }
-
-    pub fn cargar_biblia(&mut self, ruta: &Path) {
-        match Biblia::cargar(ruta) {
-            Ok(b) => {
-                self.avisar(format!("Biblia lista: {} libros", b.libros.len()), false);
-                (self.biblia, self.pasaje) = (Some(b), None);
-                self.cfg.biblia = Some(ruta.into());
-                self.cambio();
-            }
-            Err(e) => self.avisar(e, true),
-        }
-    }
-
-    pub fn citar(&mut self, cita: &str) -> bool {
-        let Some(b) = &self.biblia else {
-            self.avisar("Primero carga una Biblia", true);
-            return false;
-        };
-        let p = b.buscar(cita);
-        let hay = p.is_some();
-        if hay {
-            self.elegir_pasaje(p);
-        } else {
-            self.avisar("No se encontró ese pasaje. Ejemplo: Juan 3:16", true);
-        }
-        hay
-    }
-
-    /// Cambia el pasaje elegido; si la Biblia está al aire, cambia también ahí.
-    pub fn elegir_pasaje(&mut self, p: Option<Pasaje>) {
-        if p.is_some() {
-            self.pasaje = p;
-        }
-    }
-
-    pub fn paso_biblia(&mut self, adelante: bool) {
-        let p = self.biblia.as_ref().zip(self.pasaje.as_ref()).and_then(|(b, p)| b.vecino(p, adelante));
-        if p.is_some() {
-            self.pasaje = p;
-            if self.letrero_visible(Letrero::Biblia) {
-                self.mostrar_biblia();
-            }
-        }
-    }
-
-    pub fn mostrar_biblia(&mut self) {
-        let Some(p) = self.pasaje.clone() else { return self.avisar("Elige primero un versículo", true) };
-        let t = format!("{}\n{}", p.texto, p.cita());
-        let (ajustes, pos, tam) = match self.diseno {
-            Diseno::Franja => (ajustes_texto(&t, (1700.0, 300.0), 64, 70), "b", 90.0),
-            Diseno::Completa => (ajustes_texto(&t, (1920.0, 1080.0), 92, 75), "full", 100.0),
-        };
-        self.mostrar_letrero(Letrero::Biblia, &ajustes, pos, tam);
-        self.mostrados.retain(|m| *m != p);
-        self.mostrados.insert(0, p);
-        self.mostrados.truncate(20);
     }
 
     // -- mezclador ------------------------------------------------------------------------------
@@ -959,16 +974,20 @@ impl Estudio {
             if let Some(d) = &mut self.demo {
                 d.graba = d.graba.map_or(Some(Instant::now()), |_| None);
             }
-            return;
+            return if self.grabando().is_some() { self.empezar_momentos(true) } else { self.atender_clips() };
         };
         if m.grabando().is_some() {
             m.parar_grabacion();
-            return self.avisar("Guardando la grabación", false);
+            self.atender_clips();
+            return self.avisar(t("Guardando la grabación"), false);
         }
         m.cfg = ajustes_en_uso(&m.cfg, &self.cfg);
         let ruta = nombre_de_archivo(&self.cfg.carpeta, &chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string());
         match m.grabar(ruta.clone()) {
-            Ok(()) => self.avisar(format!("Grabando en {}", ruta.display()), false),
+            Ok(()) => {
+                self.avisar(tf!("Grabando en {}", ruta.display()), false);
+                self.empezar_momentos(true);
+            }
             Err(e) => self.avisar(e, true),
         }
     }
@@ -978,11 +997,14 @@ impl Estudio {
             if let Some(d) = &mut self.demo {
                 d.transmite = Some(Instant::now());
             }
-            return;
+            return self.empezar_momentos(false);
         };
         m.cfg = ajustes_en_uso(&m.cfg, &self.cfg);
         match m.transmitir() {
-            Ok(()) => self.avisar("Conectando con el servidor", false),
+            Ok(()) => {
+                self.avisar(t("Conectando con el servidor"), false);
+                self.empezar_momentos(false);
+            }
             Err(e) => self.avisar(e, true),
         }
     }
@@ -993,22 +1015,36 @@ impl Estudio {
             (_, Some(d)) => d.transmite = None,
             _ => {}
         }
+        self.atender_clips();
     }
 
     /// Varias veces por segundo. Devuelve `true` si hay que volver a pintar.
     pub fn revisar(&mut self) -> bool {
         self.acomodar_overlays();
-        let niveles = self.niveles();
+        let mut pintar = self.niveles();
         if self.sucio.is_some_and(|t| t.elapsed() > Duration::from_secs(1)) {
             self.guardar();
         }
+        pintar |= self.pasar_pagina();
+        pintar |= self.atender_subtitulos();
+        pintar |= self.atender_lista();
+        pintar |= self.atender_voz();
+        pintar |= self.atender_remoto();
         let aviso = self.motor.as_mut().and_then(Motor::revisar);
         match aviso {
-            Some(Aviso::Guardada(r)) => self.avisar(format!("Grabación guardada en {}", r.display()), false),
-            Some(Aviso::TransmisionTerminada) => self.avisar("Transmisión terminada", false),
-            Some(Aviso::GrabacionCortada(e) | Aviso::TransmisionCortada(e)) => self.avisar(e, true),
-            None => return niveles,
+            Some(Aviso::Guardada(r)) => {
+                let extra = if self.guardar_capitulos(&r) { t(" con sus capítulos") } else { "" };
+                self.avisar(tf!("Grabación guardada en {}{}", r.display(), extra), false);
+            }
+            Some(Aviso::TransmisionTerminada) => self.avisar(t("Transmisión terminada"), false),
+            Some(Aviso::GrabacionCortada(e) | Aviso::TransmisionCortada(e) | Aviso::ClipFallo(e)) => self.avisar(e, true),
+            Some(Aviso::Clip(r)) => {
+                self.momento(Clase::Clip, &r.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()));
+                self.avisar(tf!("Clip guardado en {}", r.display()), false);
+            }
+            None => return pintar,
         }
+        self.atender_clips();
         true
     }
 
@@ -1052,7 +1088,7 @@ impl Estudio {
         cfg.poner_otro("overlays", overlays.into());
         cfg.poner_otro("overlay_cfg", ajustes.into());
         let inputs = self.entradas.iter().map(|e| {
-            json!({"type": e.tipo.clave, "name": e.nombre, "settings": e.ajustes, "filters": e.filtros, "volume": e.vol,
+            json!({"type": e.tipo.clave, "name": e.nombre, "settings": e.ajustes, "filters": self.filtros_json(e), "volume": e.vol,
                    "muted": e.mudo, "buses": e.con_audio.then_some(e.rutas), "mono": e.mono, "audio_enabled": e.audio,
                    "transform": Lugar::COMPLETA.a_json()})
         });
@@ -1076,20 +1112,15 @@ impl Estudio {
             if INTERNOS.contains(&nombre) {
                 continue;
             }
-            let Some(t) = i["type"].as_str().and_then(tipo) else {
+            let Some(clase) = i["type"].as_str().and_then(tipo) else {
                 self.sin_abrir.push(i.clone());
                 fallos.push(nombre.to_string());
                 continue;
             };
-            match self.crear_entrada(t, nombre, i["settings"].clone()) {
+            match self.crear_entrada(clase, nombre, i["settings"].clone()) {
                 Ok(uid) => {
                     uids[n] = Some(uid);
-                    let (fuente, filtros) = (self.fuente(uid), i["filters"].as_array().cloned().unwrap_or_default());
-                    if let Some(m) = self.motor.as_ref().filter(|_| !fuente.is_null()) {
-                        filtros.iter().for_each(|f| m.filtro(fuente, f));
-                    }
                     if let Some(e) = self.entrada_mut(uid) {
-                        e.filtros = filtros;
                         e.vol = i["volume"].as_f64().map_or(1.0, |v| v.clamp(0.0, 1.0) as f32);
                         e.mudo = i["muted"] == true;
                         e.mono = i["mono"] == true;
@@ -1102,6 +1133,12 @@ impl Estudio {
                     self.sin_abrir.push(i.clone());
                     fallos.push(nombre.to_string());
                 }
+            }
+        }
+        // Los filtros al final: uno puede depender de otro canal (bajar la música cuando alguien habla).
+        for (n, i) in inputs.iter().enumerate() {
+            if let Some(uid) = uids[n] {
+                self.restaurar_filtros(uid, i["filters"].as_array().map_or(&[][..], Vec::as_slice));
             }
         }
         for s in self.cfg.otro("scenes").as_array().cloned().unwrap_or_default() {
@@ -1117,16 +1154,7 @@ impl Estudio {
         }
         let (ajustes, nombres) = (self.cfg.otro("overlay_cfg").clone(), self.cfg.otro("overlays").clone());
         for n in 0..OVERLAYS {
-            let (a, d) = (&ajustes[n], AjusteOverlay::default());
-            let num = |k: &str, v: f32, min: f32, max: f32| a[k].as_f64().map_or(v, |x| (x as f32).clamp(min, max));
-            self.overlays[n].ajuste = AjusteOverlay {
-                pos: a["pos"].as_str().unwrap_or(&d.pos).into(),
-                tam: num("size", d.tam, 5.0, 100.0),
-                efecto: a["key"].as_str().unwrap_or(&d.efecto).into(),
-                ms: num("ms", 500.0, 0.0, 5000.0) as u32,
-                x: num("x", d.x, 0.0, 1.0),
-                y: num("y", d.y, 0.0, 1.0),
-            };
+            self.overlays[n].ajuste = AjusteOverlay::de_json(&ajustes[n]);
             if let Some(e) = nombres[n].as_str().and_then(|x| self.entradas.iter().find(|e| e.nombre == x)) {
                 self.asignar_overlay(n, Contenido::Entrada(e.uid));
             }
@@ -1140,10 +1168,11 @@ impl Estudio {
         if let Some(r) = self.cfg.biblia.clone() {
             self.cargar_biblia(&r);
         }
+        self.restaurar_extras();
         if fallos.is_empty() {
-            self.avisar("Listo", false);
+            self.avisar(t("Listo"), false);
         } else {
-            self.avisar(format!("No se pudieron abrir: {}", fallos.join(", ")), true);
+            self.avisar(tf!("No se pudieron abrir: {}", fallos.join(", ")), true);
         }
     }
 
@@ -1168,19 +1197,26 @@ impl Estudio {
         self.alternar_overlay(0);
         self.asignar_overlay(2, Contenido::Entrada(u[4]));
         self.elegido = Some(u[0]);
-        self.biblia = Some(Biblia { libros: (1..=6).map(|l| (format!("Libro {l}"), (1..=12).map(|c| (c, (1..=14).map(|v| {
-            (v, format!("Texto de muestra del capítulo {c}, versículo {v}. Aquí aparece el pasaje de la Biblia que cargues."))
+        self.biblia = Some(Biblia { libros: (1..=6).map(|l| (tf!("Libro {}", l), (1..=12).map(|c| (c, (1..=14).map(|v| {
+            (v, tf!("Texto de muestra del capítulo {}, versículo {}. Aquí aparece el pasaje de la Biblia que cargues.", c, v))
         }).collect())).collect())).collect() });
         if let Some(d) = &mut self.demo {
             d.desde = Some(Instant::now());
         }
-        self.avisar("Muestra sin video", false);
+        self.avisar(t("Muestra sin video"), false);
     }
 
     /// Guarda, cierra la grabación, suelta todo y apaga el motor. Las pantallas ya tienen que estar soltadas.
     pub fn apagar(&mut self) {
         if self.sucio.is_some() {
             self.guardar();
+        }
+        (self.remoto, self.consola) = (None, None);
+        self.voz.escucha = None; // antes que el micrófono que escucha
+        for i in 0..self.entradas.len() {
+            let mut e = self.entradas.remove(i);
+            self.soltar_filtros(&mut e);
+            self.entradas.insert(i, e);
         }
         if let Some(m) = self.motor.as_mut() {
             m.terminar_salidas();
@@ -1306,6 +1342,21 @@ mod tests {
     }
 
     #[test]
+    fn estirar_una_esquina_deja_quieta_la_contraria() {
+        let mut e = con(1);
+        let cam = e.entradas[0].uid;
+        e.elegido = Some(cam);
+        assert!(e.esquina(640.0, 360.0, 20.0).is_none());
+        let (l, c, lado) = e.esquina(1275.0, 715.0, 20.0).unwrap();
+        assert_eq!(lado, (1.0, 1.0));
+        e.estirar(l, c, lado, (640.0, 360.0));
+        let m = e.marco().unwrap();
+        assert!([(m.0, 320.0), (m.1, 180.0), (m.2, 640.0), (m.3, 360.0)].iter().all(|(a, b)| (a - b).abs() < 0.01), "{m:?}");
+        e.estirar(l, c, lado, (-500.0, -500.0));
+        assert!(e.marco().unwrap().2 >= 23.0, "nunca desaparece");
+    }
+
+    #[test]
     fn todo_vuelve_igual_despues_de_guardar() {
         let mut e = con(2);
         let (cam, mic) = (e.entradas[1].uid, e.agregar(tipo("mic").unwrap(), "Púlpito", json!({"device_id": "x"})).unwrap());
@@ -1329,7 +1380,7 @@ mod tests {
         let g = Guardado::de_json(
             r#"{"config":{"scenes":[{"name":"Culto","items":[{"input":2,"transform":{"mode":"free","x":1,"y":2,"sx":0.5,"sy":0.5},"visible":false}]}],
                 "overlays":[null,"Logo"]},
-                "inputs":[{"type":"text","name":"Biblia (texto)"},{"type":"wifi","name":"Consola"},{"type":"camera","name":"Cam","settings":{"video_device_id":"z"}},
+                "inputs":[{"type":"text","name":"Biblia (texto)"},{"type":"ndi","name":"Consola"},{"type":"camera","name":"Cam","settings":{"video_device_id":"z"}},
                           {"type":"image","name":"Logo"}]}"#,
         )
         .unwrap();
@@ -1339,7 +1390,7 @@ mod tests {
         assert_eq!(i.lugar, Lugar::Libre { x: 1.0, y: 2.0, sx: 0.5, sy: 0.5 });
         assert_eq!(e.nombre_overlay(1).as_deref(), Some("Logo"));
         assert!(e.mensaje.0.contains("Consola"));
-        assert!(e.a_guardar().inputs.iter().any(|i| i["type"] == "wifi"), "lo que no se abre no se pierde");
+        assert!(e.a_guardar().inputs.iter().any(|i| i["type"] == "ndi"), "lo que no se abre no se pierde");
     }
 
     #[test]

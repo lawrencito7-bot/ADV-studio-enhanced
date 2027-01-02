@@ -90,7 +90,7 @@ impl Ventana {
                     .text_size(px(12.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(color)
-                    .child(if programa { "EN VIVO" } else { "VISTA PREVIA" })
+                    .child(if programa { t("EN VIVO") } else { t("VISTA PREVIA") })
                     .child(div().min_w_0().truncate().child(nombre)),
             )
             .child(
@@ -99,7 +99,9 @@ impl Ventana {
                     .h(px(alto))
                     .rounded(px(4.))
                     .bg(rgb(0x000000))
+                    .relative()
                     .child(self.video(if programa { Clave::Programa } else { Clave::Previa }).size_full())
+                    .when(!programa && self.e.motor.is_none(), |d| d.children(self.marco()))
                     .when(!programa, |d| {
                         d.cursor_move()
                             .on_mouse_down(MouseButton::Left, cx.listener(|v, e, _, cx| v.agarrar(Pista::Previa, e, cx)))
@@ -111,6 +113,21 @@ impl Ventana {
                             }))
                     }),
             )
+    }
+
+    /// El recuadro del input elegido. Con motor lo dibuja OBS encima del video.
+    fn marco(&self) -> Option<Div> {
+        let ((w, h), (x, y, a, b)) = (self.e.lienzo(), self.e.marco()?);
+        let caja = div().absolute().left(gpui::relative((x - a / 2.) / w)).top(gpui::relative((y - b / 2.) / h)).w(gpui::relative(a / w)).h(gpui::relative(b / h));
+        let punta = || div().absolute().size(px(9.)).bg(blanco(1.));
+        Some(
+            caja.border_2()
+                .border_color(blanco(1.))
+                .child(punta().left(px(-5.)).top(px(-5.)))
+                .child(punta().right(px(-5.)).top(px(-5.)))
+                .child(punta().left(px(-5.)).bottom(px(-5.)))
+                .child(punta().right(px(-5.)).bottom(px(-5.))),
+        )
     }
 
     fn mandos(&self, cx: &mut Cx) -> impl IntoElement {
@@ -143,7 +160,7 @@ impl Ventana {
                     .child(nombre_efecto(&c.transicion))
                     .on_click(cx.listener(|v, _, _, cx| v.fundido(cx))),
             )
-            .child(boton("corte", Tono::Vidrio).child("Corte").on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.pasar("cut")))))
+            .child(boton("corte", Tono::Vidrio).child(t("Corte")).on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.pasar("cut")))))
             .child(
                 vidrio(16.)
                     .h(px(32.))
@@ -156,14 +173,14 @@ impl Ventana {
                     .child(format!("{ms} ms"))
                     .child(tiempo("mas-ms", "+", 100, cx)),
             )
-            .child(boton("otro-efecto", Tono::Vidrio).h(px(28.)).child("Otro efecto").on_click(cx.listener(move |v, _, _, cx| {
+            .child(boton("otro-efecto", Tono::Vidrio).h(px(28.)).child(t("Otro efecto")).on_click(cx.listener(move |v, _, _, cx| {
                 v.hacer(cx, |e| {
                     e.cfg.transicion = siguiente.into();
                     e.cambio();
                 })
             })))
             .child(
-                rotulo(if al_aire > 0 { format!("Overlays  ·  {al_aire} al aire") } else { "Overlays".into() }).pt_1(),
+                rotulo(if al_aire > 0 { tf!("Overlays  ·  {} al aire", al_aire) } else { t("Overlays").into() }).pt_1(),
             )
             .child(div().flex().flex_wrap().gap(px(6.)).children((0..OVERLAYS).map(|n| {
                 let o = &self.e.overlays[n];
@@ -207,7 +224,7 @@ impl Ventana {
                     .relative()
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, cx.listener(|v, e, _, cx| v.agarrar(Pista::Video, e, cx)))
-                    .child(self.marcar(Pista::Video).absolute().size_full())
+                    .child(self.marcar_pista(Pista::Video).absolute().size_full())
                     .child(div().absolute().top(px(10.)).w_full().h(px(4.)).rounded(px(2.)).bg(blanco(0.2)))
                     .child(div().absolute().top(px(10.)).w(gpui::relative(parte)).h(px(4.)).rounded(px(2.)).bg(blanco(0.95)))
                     .child(div().absolute().top(px(5.)).left(gpui::relative(parte)).ml(px(-10.)).w(px(22.)).h(px(14.)).rounded(px(7.)).bg(blanco(1.))),
@@ -225,7 +242,7 @@ impl Ventana {
             .flex_col()
             .gap_2()
             .child(
-                div().flex().flex_none().items_center().justify_between().child(titulo("Escenas")).child(
+                div().flex().flex_none().items_center().justify_between().child(titulo(t("Escenas"))).child(
                     redondo("nueva-escena", "mas").on_click(cx.listener(|v, _, _, cx| {
                         v.hacer(cx, |e| {
                             let n = e.nueva_escena("");
@@ -254,7 +271,7 @@ impl Ventana {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(div().size(px(6.)).flex_none().rounded_full().bg(if vivo { rojo() } else { blanco(if previa { 1. } else { 0.3 }) }))
                         .child(div().flex_1().min_w_0().truncate().child(s.nombre.clone()))
-                        .when(vivo, |d| d.child(div().flex_none().text_size(px(12.)).text_color(rojo()).child("en vivo")))
+                        .when(vivo, |d| d.child(div().flex_none().text_size(px(12.)).text_color(rojo()).child(t("en vivo"))))
                         .child(
                             div()
                                 .id(("escena-mas", uid))
@@ -301,10 +318,7 @@ impl Ventana {
                         .when(!i.visible, |d| d.opacity(0.45))
                         .when(aire, |d| d.border_color(rojo()))
                         .when(elegido, |d| d.border_color(blanco(0.95)).bg(blanco(0.18)))
-                        .on_click(cx.listener(move |v, _, _, cx| {
-                            v.e.elegido = Some(uid);
-                            cx.notify();
-                        }))
+                        .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.elegido = Some(uid))))
                         .child(
                             div()
                                 .flex()
@@ -353,11 +367,11 @@ impl Ventana {
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .child(titulo(s.map_or("Inputs".into(), |s| format!("Inputs  ·  {}", s.nombre))))
+                    .child(titulo(s.map_or(t("Inputs").into(), |s| tf!("Inputs  ·  {}", s.nombre))))
                     .child(
                         boton("agregar", Tono::Vidrio)
                             .child(icono("mas", blanco(0.95)))
-                            .child("Agregar input")
+                            .child(t("Agregar input"))
                             .on_click(cx.listener(|v, _, _, cx| v.abrir_agregar("camera", cx))),
                     ),
             )
@@ -371,7 +385,7 @@ impl Ventana {
                     .flex_wrap()
                     .content_start()
                     .gap(px(HUECO))
-                    .when(vacio, |d| d.text_color(gris()).child("Esta escena está vacía. Agrega una cámara, una imagen o un video."))
+                    .when(vacio, |d| d.text_color(gris()).child(t("Esta escena está vacía. Agrega una cámara, una imagen o un video.")))
                     .children(tarjetas),
             )
     }
@@ -387,10 +401,10 @@ impl Ventana {
             .flex_col()
             .gap_2()
             .child(
-                div().flex().flex_none().items_center().justify_between().child(titulo("Mezclador")).child(
+                div().flex().flex_none().items_center().justify_between().child(titulo(t("Mezclador"))).child(
                     boton("mic", Tono::Vidrio)
                         .h(px(28.))
-                        .child("Agregar audio")
+                        .child(t("Agregar audio"))
                         .on_click(cx.listener(|v, _, _, cx| v.abrir_agregar("mic", cx))),
                 ),
             )
@@ -409,7 +423,7 @@ impl Ventana {
                             .overflow_x_scroll()
                             .flex()
                             .gap(px(6.))
-                            .when(vacio, |d| d.text_color(gris()).child("Aquí aparecen los micrófonos y el audio de las cámaras."))
+                            .when(vacio, |d| d.text_color(gris()).child(t("Aquí aparecen los micrófonos y el audio de las cámaras.")))
                             .children(canales.into_iter().map(|e| self.canal_chico(e, cx))),
                     )
                     .child(
@@ -421,7 +435,7 @@ impl Ventana {
                             .flex_col()
                             .gap_1()
                             .p(px(6.))
-                            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child("Master"))
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(t("Master")))
                             .child(self.fader(Pista::Maestro, self.e.cfg.maestro, self.e.mezclas[0], cx))
                             .child(rotulo(texto_db(self.e.cfg.maestro)).text_center())
                             .child(self.boton_escuchar(cx)),
@@ -434,7 +448,7 @@ impl Ventana {
             .h(px(28.))
             .px_1()
             .text_size(px(12.))
-            .child("Escuchar")
+            .child(t("Escuchar"))
             .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::escuchar)))
     }
 
@@ -496,7 +510,7 @@ impl Ventana {
                     .h_full()
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, cx.listener(move |v, e, _, cx| v.agarrar(p, e, cx)))
-                    .child(self.marcar(p).absolute().size_full())
+                    .child(self.marcar_pista(p).absolute().size_full())
                     .child(div().absolute().left(px(11.)).w(px(4.)).h_full().rounded(px(2.)).bg(blanco(0.45)))
                     .child(
                         div()
@@ -517,6 +531,9 @@ impl Ventana {
         let pestana = |t: &'static str, l: Lado, cx: &mut Cx| {
             let si = self.lado == l;
             boton(t, if si { Tono::Vidrio } else { Tono::Apagado })
+                .h(px(28.))
+                .px(px(9.))
+                .text_size(px(12.))
                 .when(!si, |b| b.border_color(blanco(0.)).bg(blanco(0.)))
                 .child(t)
                 .on_click(cx.listener(move |v, _, _, cx| {
@@ -530,10 +547,13 @@ impl Ventana {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().flex().flex_none().gap_1().child(pestana("Títulos", Lado::Titulos, cx)).child(pestana("Biblia rápida", Lado::Biblia, cx)))
+            .child(div().flex().flex_none().gap_1().child(pestana(t("Títulos"), Lado::Titulos, cx)).child(pestana(t("Biblia"), Lado::Biblia, cx)).child(pestana(t("Voz"), Lado::Voz, cx)).child(pestana(t("Videos"), Lado::Medios, cx)).child(pestana(t("Momentos"), Lado::Momentos, cx)))
             .child(vidrio(22.).flex_1().min_h_0().p_3().flex().flex_col().gap_2().map(|d| match self.lado {
                 Lado::Titulos => self.titulos(d, cx),
                 Lado::Biblia => self.biblia_rapida(d, cx),
+                Lado::Voz => self.voz(d, cx),
+                Lado::Medios => self.medios(d, cx),
+                Lado::Momentos => self.momentos(d, cx),
             }))
     }
 
@@ -542,11 +562,19 @@ impl Ventana {
         d.child(self.campos.titulo.clone())
             .child(self.campos.cargo.clone())
             .child(
-                boton("titulo", if visible { Tono::Rojo } else { Tono::Claro })
-                    .child(if visible { "Ocultar título" } else { "Mostrar título" })
-                    .on_click(cx.listener(|v, _, _, cx| v.titulo_o_nada(cx))),
+                div()
+                    .flex()
+                    .flex_none()
+                    .gap(px(6.))
+                    .child(
+                        boton("titulo", if visible { Tono::Rojo } else { Tono::Claro })
+                            .flex_1()
+                            .child(if visible { t("Ocultar título") } else { t("Mostrar título") })
+                            .on_click(cx.listener(|v, _, _, cx| v.titulo_o_nada(cx))),
+                    )
+                    .child(redondo("estilo-titulo", "ajustes").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Estilo(Letrero::Titulo), cx)))),
             )
-            .child(rotulo("Guardados"))
+            .child(rotulo(t("Guardados")))
             .child(div().id("titulos").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().children(
                 self.e.cfg.titulos.iter().enumerate().map(|(i, (n, c))| {
                     let (a, b) = (n.clone(), c.clone());
@@ -595,7 +623,7 @@ impl Ventana {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .when(self.e.biblia.is_none(), |d| d.text_color(gris()).child("Carga tu Biblia en la pantalla Biblia."))
+                    .when(self.e.biblia.is_none(), |d| d.text_color(gris()).child(t("Carga tu Biblia en la pantalla Biblia.")))
                     .children(self.e.pasaje.as_ref().map(|p| {
                         div().flex().flex_col().gap_1().child(div().font_weight(FontWeight::BOLD).child(p.cita())).child(p.texto.clone())
                     })),

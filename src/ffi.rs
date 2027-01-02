@@ -59,6 +59,56 @@ pub struct AudioData {
     pub timestamp: u64,
 }
 
+/// `struct video_data`: un cuadro ya dibujado (aquí siempre se pide en BGRA: un solo plano).
+#[repr(C)]
+pub struct VideoData {
+    pub data: [*const u8; 8],
+    pub linesize: [u32; 8],
+    pub timestamp: u64,
+}
+
+#[repr(C)]
+pub struct Escala {
+    pub format: c_int,
+    pub width: u32,
+    pub height: u32,
+    pub range: c_int,
+    pub colorspace: c_int,
+}
+
+/// `calldata_t`: los parámetros de una orden con nombre ("save", "add_chapter"...).
+#[repr(C)]
+pub struct CallData {
+    pub stack: *mut u8,
+    pub size: usize,
+    pub capacity: usize,
+    pub fixed: bool,
+}
+
+/// El principio de `struct obs_source_info`: lo que hace falta para registrar una fuente que solo entrega audio.
+#[repr(C)]
+pub struct SourceInfo {
+    pub id: *const c_char,
+    pub tipo: c_int,
+    pub output_flags: u32,
+    pub get_name: unsafe extern "C" fn(*mut c_void) -> *const c_char,
+    pub create: unsafe extern "C" fn(Obj, Obj) -> *mut c_void,
+    pub destroy: unsafe extern "C" fn(*mut c_void),
+}
+
+/// `struct obs_source_audio`: audio que entra al motor desde el programa.
+#[repr(C)]
+pub struct SourceAudio {
+    pub data: [*const u8; 8],
+    pub frames: u32,
+    pub speakers: c_int,
+    pub format: c_int,
+    pub samples_per_sec: u32,
+    pub timestamp: u64,
+}
+
+pub type CuadroFn = unsafe extern "C" fn(param: *mut c_void, cuadro: *mut VideoData);
+pub type RegistroFn = unsafe extern "C" fn(nivel: c_int, formato: *const c_char, valores: *mut c_void, param: *mut c_void);
 pub type CapturaFn = unsafe extern "C" fn(param: *mut c_void, fuente: Obj, audio: *const AudioData, silencio: bool);
 pub type MezclaFn = unsafe extern "C" fn(param: *mut c_void, mezcla: usize, audio: *const AudioData);
 
@@ -107,14 +157,26 @@ api! {
     obs_get_average_frame_time_ns() -> u64;
     obs_enum_input_types(usize, *mut *const c_char) -> bool;
     obs_enum_encoder_types(usize, *mut *const c_char) -> bool;
+    obs_enum_filter_types(usize, *mut *const c_char) -> bool;
+    obs_get_source_output_flags(*const c_char) -> u32;
+    obs_source_get_display_name(*const c_char) -> *const c_char;
+    obs_register_source_s(*const SourceInfo, usize);
+    obs_source_output_audio(Obj, *const SourceAudio);
+    obs_add_raw_video_callback2(*const Escala, u32, CuadroFn, *mut c_void);
+    obs_remove_raw_video_callback(CuadroFn, *mut c_void);
+    base_set_log_handler(RegistroFn, *mut c_void);
+    bfree(*mut c_void);
     obs_set_audio_monitoring_device(*const c_char, *const c_char) -> bool;
 
     obs_data_create_from_json(*const c_char) -> Obj;
     obs_data_release(Obj);
+    obs_data_get_json(Obj) -> *const c_char;
+    obs_data_get_json_with_defaults(Obj) -> *const c_char;
 
     obs_source_create(*const c_char, *const c_char, Obj, Obj) -> Obj;
     obs_source_create_private(*const c_char, *const c_char, Obj) -> Obj;
     obs_source_release(Obj);
+    obs_source_get_name(Obj) -> *const c_char;
     obs_source_inc_showing(Obj);
     obs_source_dec_showing(Obj);
     obs_source_video_render(Obj);
@@ -122,7 +184,10 @@ api! {
     obs_source_get_width(Obj) -> u32;
     obs_source_get_height(Obj) -> u32;
     obs_source_get_output_flags(Obj) -> u32;
+    obs_source_get_settings(Obj) -> Obj;
     obs_source_filter_add(Obj, Obj);
+    obs_source_filter_remove(Obj, Obj);
+    obs_source_filter_set_index(Obj, Obj, usize);
     obs_source_set_enabled(Obj, bool);
     obs_source_set_volume(Obj, f32);
     obs_source_set_muted(Obj, bool);
@@ -144,6 +209,31 @@ api! {
     obs_source_properties(Obj) -> Obj;
     obs_properties_get(Obj, *const c_char) -> Obj;
     obs_properties_destroy(Obj);
+    obs_properties_first(Obj) -> Obj;
+    obs_property_next(*mut Obj) -> bool;
+    obs_property_name(Obj) -> *const c_char;
+    obs_property_description(Obj) -> *const c_char;
+    obs_property_long_description(Obj) -> *const c_char;
+    obs_property_get_type(Obj) -> c_int;
+    obs_property_visible(Obj) -> bool;
+    obs_property_enabled(Obj) -> bool;
+    obs_property_int_min(Obj) -> c_int;
+    obs_property_int_max(Obj) -> c_int;
+    obs_property_int_step(Obj) -> c_int;
+    obs_property_int_suffix(Obj) -> *const c_char;
+    obs_property_float_min(Obj) -> f64;
+    obs_property_float_max(Obj) -> f64;
+    obs_property_float_step(Obj) -> f64;
+    obs_property_float_suffix(Obj) -> *const c_char;
+    obs_property_text_type(Obj) -> c_int;
+    obs_property_path_type(Obj) -> c_int;
+    obs_property_list_format(Obj) -> c_int;
+    obs_property_list_item_int(Obj, usize) -> i64;
+    obs_property_list_item_float(Obj, usize) -> f64;
+    obs_property_list_item_bool(Obj, usize) -> bool;
+    obs_property_group_type(Obj) -> c_int;
+    obs_property_group_content(Obj) -> Obj;
+    obs_property_button_clicked(Obj, Obj) -> bool;
     obs_property_list_item_count(Obj) -> usize;
     obs_property_list_item_name(Obj, usize) -> *const c_char;
     obs_property_list_item_string(Obj, usize) -> *const c_char;
@@ -183,6 +273,14 @@ api! {
     obs_output_active(Obj) -> bool;
     obs_output_get_last_error(Obj) -> *const c_char;
     obs_output_get_frames_dropped(Obj) -> c_int;
+    obs_output_get_total_frames(Obj) -> c_int;
+    obs_output_get_total_bytes(Obj) -> u64;
+    obs_output_get_congestion(Obj) -> f64;
+    obs_output_reconnecting(Obj) -> bool;
+    obs_output_get_proc_handler(Obj) -> Obj;
+    proc_handler_call(Obj, *const c_char, *mut CallData) -> bool;
+    calldata_get_string(*const CallData, *const c_char, *mut *const c_char) -> bool;
+    calldata_set_data(*mut CallData, *const c_char, *const c_void, usize);
     obs_output_set_reconnect_settings(Obj, c_int, c_int);
     obs_output_set_service(Obj, Obj);
     obs_service_create(*const c_char, *const c_char, Obj, Obj) -> Obj;
@@ -199,4 +297,12 @@ api! {
     gs_ortho(f32, f32, f32, f32, f32, f32);
     gs_projection_push();
     gs_projection_pop();
+    obs_get_base_effect(c_int) -> Obj;
+    gs_effect_get_param_by_name(Obj, *const c_char) -> Obj;
+    gs_effect_set_color(Obj, u32);
+    gs_effect_loop(Obj, *const c_char) -> bool;
+    gs_draw_sprite(Obj, u32, u32, u32);
+    gs_matrix_push();
+    gs_matrix_pop();
+    gs_matrix_translate3f(f32, f32, f32);
 }
