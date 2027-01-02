@@ -4,21 +4,33 @@ ADV Studio reescrito en Rust, con interfaz en [GPUI](https://gpui.rs) y el motor
 
 Basado en [ADV-studio](https://github.com/aamiso/ADV-studio) de aamiso. Licencia GPL v3.
 
-## Estado: prueba mínima
+## Estado: en desarrollo
 
-Ya está: cámaras, pantallas, Vista previa, En vivo, Corte, Fundido y Grabar en MP4. Lee la resolución, los fps y la carpeta de grabación del ADV Studio actual, sin modificarlos.
+Ya está:
 
-Falta: escenas, overlays, mezclador, micrófonos, transmitir, Biblia, títulos, detección de voz, consola X Air, control remoto, actualizaciones e instalador.
+- Producción: escenas con varios inputs, miniaturas, Vista previa y En vivo, cinco transiciones, 8 overlays, títulos y línea de tiempo de los videos.
+- Inputs: cámaras, pantallas, imágenes, videos, streams por red, textos, micrófonos y audio de la PC.
+- Audio: faders, medidores, Mute, Solo, Mono y mezclas Master, A y B.
+- Biblia: desde un archivo JSON, TXT o el ZIP de BibleAquifer, en franja o a pantalla completa.
+- Grabar en MP4 y transmitir por RTMP o SRT.
+
+La primera vez copia los ajustes, inputs y escenas del ADV Studio en Python, sin modificar los de él. Lo suyo queda en `%APPDATA%\ADV-Studio-Rust`.
+
+Falta: detección de voz, consola X Air, audio por WiFi (VBAN), control remoto, Multiview, subtítulos, lista de reproducción, editor de filtros, diseños de versículos, actualizaciones e instalador.
 
 ## Archivos
 
 | Archivo | Qué hace |
 |---|---|
 | `src/ffi.rs` | Las funciones de `obs.dll` |
-| `src/motor.rs` | Arranque, fuentes, transiciones y grabación |
+| `src/motor.rs` | El motor: fuentes, escenas, overlays, grabar y transmitir |
+| `src/audio.rs` | Medidores y curva de los faders |
 | `src/pantalla.rs` | Las ventanas donde OBS dibuja el video |
-| `src/estudio.rs` | Qué está en Vista previa y qué En vivo |
-| `src/ui.rs` | La interfaz |
+| `src/estudio.rs` | El estado del programa y lo que se guarda |
+| `src/config.rs` | El archivo de configuración |
+| `src/biblia.rs` | Lectura y búsqueda en la Biblia |
+| `src/ui.rs`, `src/ui/` | La interfaz |
+| `src/campo.rs` | Campo de texto, basado en un ejemplo de GPUI (Apache 2.0) |
 
 ## Probar
 
@@ -26,4 +38,4 @@ En Windows, GitHub Actions arma el programa y lo deja para descargar como `ADV-S
 
 - `ADV-Studio.exe --colores` abre con dos colores, sin cámara.
 - `ADV-Studio.exe --prueba video.mp4` graba seis segundos sin ventana.
-- `cargo run -- --sin-motor --colores` muestra la interfaz sin video, también en Linux.
+- `cargo run -- --muestra` abre la interfaz con contenido de muestra y sin video, también en Linux.

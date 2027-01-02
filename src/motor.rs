@@ -1,8 +1,11 @@
 //! El motor de OBS visto desde el programa: arranque, fuentes, En vivo, transiciones y grabación.
 //! Todo se llama desde el hilo de la interfaz; solo los dibujos (`pantalla.rs`) corren en el hilo gráfico de libobs.
 
+use crate::audio::Medidor;
 use crate::config::Config;
 use crate::ffi::{Api, AudioInfo, Obj, Vec2, VideoInfo};
+use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
@@ -25,69 +28,135 @@ unsafe fn texto(p: *const c_char) -> String {
 struct Datos(&'static Api, Obj);
 
 impl Datos {
-    fn nuevo(api: &'static Api) -> Self {
-        Self(api, unsafe { (api.obs_data_create)() })
-    }
-    fn t(self, k: &str, v: &str) -> Self {
-        unsafe { (self.0.obs_data_set_string)(self.1, cs(k).as_ptr(), cs(v).as_ptr()) };
-        self
-    }
-    fn n(self, k: &str, v: i64) -> Self {
-        unsafe { (self.0.obs_data_set_int)(self.1, cs(k).as_ptr(), v) };
-        self
+    /// `null` u otra cosa que no sea un objeto = sin ajustes.
+    fn nuevo(api: &'static Api, v: &Value) -> Self {
+        let o = if v.is_object() { unsafe { (api.obs_data_create_from_json)(cs(&v.to_string()).as_ptr()) } } else { null_mut() };
+        Self(api, o)
     }
 }
 
 impl Drop for Datos {
     fn drop(&mut self) {
-        unsafe { (self.0.obs_data_release)(self.1) }
+        unsafe { (self.0.obs_data_release)(self.1) } // libobs acepta NULL
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Origen {
-    /// Cámara o capturadora, por el identificador que da Windows.
-    Camara(String),
-    Pantalla(String),
-    /// Color liso (0xAABBGGRR), para probar sin cámara.
-    Color(u32),
+fn enumerar(f: unsafe extern "C" fn(usize, *mut *const c_char) -> bool) -> HashSet<String> {
+    let mut p: *const c_char = std::ptr::null();
+    let mut repetidos = 0;
+    let mut v = HashSet::new();
+    // SAFETY: `p` queda apuntando a un texto fijo de libobs cada vez que responde `true`.
+    while unsafe { f(v.len() + repetidos, &mut p) } {
+        if !v.insert(unsafe { texto(p) }) {
+            repetidos += 1;
+        }
+    }
+    v
 }
 
-/// Un aparato que se puede agregar.
+/// Mezclas de audio: Master, A y B.
+pub const BUSES: usize = 3;
+/// Overlays, en los canales de video 40 a 47: encima de lo que está en vivo.
+pub const OVERLAYS: usize = 8;
+const CANAL_OVERLAY: u32 = 40;
+/// Micrófonos y audio de la computadora, en los canales 1 a 32.
+pub const MAX_AUDIO: u32 = 32;
+
+/// Clave guardada, nombre en pantalla y nombre interno de OBS. La primera siempre es el corte.
+pub const EFECTOS: [(&str, &str, &str); 5] = [
+    ("cut", "Corte", "cut_transition"),
+    ("fade", "Fundido", "fade_transition"),
+    ("swipe", "Barrido", "swipe_transition"),
+    ("slide", "Deslizar", "slide_transition"),
+    ("fade_black", "Fundido a negro", "fade_to_color_transition"),
+];
+
+pub fn nombre_efecto(clave: &str) -> &'static str {
+    EFECTOS.iter().find(|e| e.0 == clave).map_or("Fundido", |e| e.1)
+}
+
+/// Un aparato que se puede agregar: nombre e identificador de Windows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Disponible {
+pub struct Aparato {
     pub nombre: String,
-    pub origen: Origen,
+    pub id: String,
 }
 
-/// Una fuente ya abierta, en su propia escena (así entra a Vista previa o a En vivo como un bloque).
+/// Una fuente abierta. Las de video tienen además su propia escena, para la miniatura y los overlays.
 pub struct FuenteObs {
-    fuente: Obj,
+    pub fuente: Obj,
     escena: Obj,
     /// La escena vista como fuente. Es de la escena: no se suelta aparte.
     pub salida: Obj,
+    canal: u32,
+    pub medidor: Option<Medidor>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Efecto {
-    Corte,
-    Fundido,
+impl FuenteObs {
+    /// Canal de salida que ocupa (0 = ninguno, es de video).
+    pub fn canal(&self) -> u32 {
+        self.canal
+    }
 }
 
-struct Grabacion {
-    salida: Obj,
-    video: Obj,
-    audio: Obj,
+/// Una escena (o un overlay por dentro): varias fuentes puestas una encima de otra.
+#[derive(Clone, Copy)]
+pub struct EscenaObs {
+    escena: Obj,
+    pub salida: Obj,
+}
+
+/// Dónde va una fuente dentro del lienzo.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Lugar {
+    /// Entera y sin deformarse, al `pct` % de la pantalla y corrida `x`, `y` desde el centro.
+    Ajustada { pct: f32, x: f32, y: f32 },
+    /// Centro en `x`, `y` y escala propia.
+    Libre { x: f32, y: f32, sx: f32, sy: f32 },
+}
+
+impl Lugar {
+    pub const COMPLETA: Self = Self::Ajustada { pct: 100.0, x: 0.0, y: 0.0 };
+
+    pub fn de_json(v: &Value) -> Self {
+        let n = |k: &str, d: f64| v[k].as_f64().filter(|n| n.is_finite()).unwrap_or(d) as f32;
+        if v["mode"] == "free" {
+            Self::Libre { x: n("x", 0.0), y: n("y", 0.0), sx: n("sx", 1.0), sy: n("sy", 1.0) }
+        } else {
+            Self::Ajustada { pct: n("pct", 100.0).max(1.0), x: n("x", 0.0), y: n("y", 0.0) }
+        }
+    }
+
+    pub fn a_json(self) -> Value {
+        match self {
+            Self::Ajustada { pct, x, y } => json!({"pct": pct, "x": x, "y": y}),
+            Self::Libre { x, y, sx, sy } => json!({"mode": "free", "x": x, "y": y, "sx": sx, "sy": sy}),
+        }
+    }
+}
+
+pub struct OverlayObs {
+    dentro: EscenaObs,
+    vacia: EscenaObs,
+    item: Obj,
+    transicion: Obj,
+}
+
+struct Salida {
+    obj: Obj,
+    servicio: Obj,
     ruta: PathBuf,
     desde: Instant,
     cerrando: Option<Instant>,
 }
 
-/// Lo que pasó con la grabación desde la última vez que se preguntó.
+/// Lo que pasó con la grabación o la transmisión desde la última vez que se preguntó.
 #[derive(Debug, PartialEq)]
 pub enum Aviso {
     Guardada(PathBuf),
-    Cortada(String),
+    GrabacionCortada(String),
+    TransmisionTerminada,
+    TransmisionCortada(String),
 }
 
 pub struct Motor {
@@ -96,15 +165,22 @@ pub struct Motor {
     pub version: String,
     /// Módulos que no cargaron, con el código de error (algunos dependen de la tarjeta gráfica).
     pub sin_cargar: Vec<String>,
-    corte: Obj,
-    fundido: Obj,
+    tipos: HashSet<String>,
+    codificadores: HashSet<String>,
+    efectos: Vec<Obj>,
     activa: Obj,
     en_vivo: Obj,
-    grabacion: Option<Grabacion>,
+    /// Un solo codificador de video para grabar y transmitir, y uno de audio por mezcla en uso.
+    video: Obj,
+    audios: [Obj; BUSES],
+    grabacion: Option<Salida>,
+    transmision: Option<Salida>,
+    /// Medidores de Master, A y B.
+    pub mezclas: Vec<Medidor>,
     contador: u32,
 }
 
-/// Espera máxima para que OBS cierre el archivo antes de forzarlo.
+/// Espera máxima para que OBS cierre el archivo o la conexión antes de forzarlo.
 const CIERRE: Duration = Duration::from_secs(10);
 
 impl Motor {
@@ -160,20 +236,31 @@ impl Motor {
                 cfg,
                 version,
                 sin_cargar: Vec::new(),
-                corte: null_mut(),
-                fundido: null_mut(),
+                tipos: HashSet::new(),
+                codificadores: HashSet::new(),
+                efectos: Vec::new(),
                 activa: null_mut(),
                 en_vivo: null_mut(),
+                video: null_mut(),
+                audios: [null_mut(); BUSES],
                 grabacion: None,
+                transmision: None,
+                mezclas: Vec::new(),
                 contador: 0,
             };
             m.cargar_modulos(dir, &base);
-            m.corte = m.crear("cut_transition", "corte", None);
-            m.fundido = m.crear("fade_transition", "fundido", None);
-            if m.corte.is_null() || m.fundido.is_null() {
-                return Err("El motor no trae las transiciones.".into()); // Drop apaga libobs
+            m.tipos = enumerar(api.obs_enum_input_types);
+            m.codificadores = enumerar(api.obs_enum_encoder_types);
+            for (clave, _, tipo) in EFECTOS {
+                let t = m.crear(tipo, clave, &Value::Null);
+                if t.is_null() {
+                    return Err(format!("El motor no trae la transición {tipo}.")); // Drop apaga libobs
+                }
+                m.efectos.push(t);
             }
-            m.usar(m.corte);
+            m.usar(m.efectos[0]);
+            (api.obs_set_audio_monitoring_device)(c"Default".as_ptr(), c"default".as_ptr());
+            m.mezclas = (0..BUSES).map(|n| Medidor::de_mezcla(api, n)).collect();
             Ok(m)
         }
     }
@@ -203,21 +290,18 @@ impl Motor {
         unsafe { (self.api.obs_post_load_modules)() }
     }
 
-    fn crear(&self, tipo: &str, nombre: &str, datos: Option<&Datos>) -> Obj {
-        let d = datos.map_or(null_mut(), |d| d.1);
-        unsafe { (self.api.obs_source_create)(cs(tipo).as_ptr(), cs(nombre).as_ptr(), d, null_mut()) }
+    fn crear(&self, tipo: &str, nombre: &str, ajustes: &Value) -> Obj {
+        let d = Datos::nuevo(self.api, ajustes);
+        unsafe { (self.api.obs_source_create)(cs(tipo).as_ptr(), cs(nombre).as_ptr(), d.1, null_mut()) }
     }
 
-    /// Las cámaras y pantallas conectadas ahora mismo.
-    pub fn disponibles(&self) -> Vec<Disponible> {
-        let mut v = self.lista("dshow_input", "video_device_id", Origen::Camara);
-        v.extend(self.lista("monitor_capture", "monitor_id", Origen::Pantalla));
-        v
-    }
-
-    fn lista(&self, tipo: &str, prop: &str, hacer: fn(String) -> Origen) -> Vec<Disponible> {
+    /// Los aparatos de un tipo (cámaras, pantallas, micrófonos...) conectados ahora mismo.
+    pub fn aparatos(&self, tipo: &str, prop: &str) -> Vec<Aparato> {
         let a = self.api;
         let mut v = Vec::new();
+        if !self.tipos.contains(tipo) {
+            return v;
+        }
         // SAFETY: fuente temporal sin aparato elegido; `props` y `p` se usan antes de soltarlas.
         unsafe {
             let f = (a.obs_source_create_private)(cs(tipo).as_ptr(), c"lista".as_ptr(), null_mut());
@@ -233,7 +317,7 @@ impl Motor {
                     if id.is_empty() || id == "DUMMY" || (a.obs_property_list_item_disabled)(p, i) {
                         continue;
                     }
-                    v.push(Disponible { nombre: texto((a.obs_property_list_item_name)(p, i)), origen: hacer(id) });
+                    v.push(Aparato { nombre: texto((a.obs_property_list_item_name)(p, i)), id });
                 }
                 (a.obs_properties_destroy)(props);
             }
@@ -242,49 +326,138 @@ impl Motor {
         v
     }
 
-    pub fn abrir(&mut self, d: &Disponible) -> Result<FuenteObs, String> {
+    /// Abre una fuente con el primero de `tipos` que exista en este equipo.
+    pub fn abrir(&mut self, tipos: &[&str], nombre: &str, ajustes: &Value, video: bool, canales: &[u32]) -> Result<FuenteObs, String> {
+        let tipo = tipos.iter().find(|t| self.tipos.contains(**t)).ok_or("Este tipo de input no está disponible en este equipo.")?;
         let a = self.api;
-        let (w, h) = (self.cfg.ancho, self.cfg.alto);
-        let (tipo, datos) = match &d.origen {
-            Origen::Camara(id) => ("dshow_input", Datos::nuevo(a).t("video_device_id", id)),
-            Origen::Pantalla(id) => ("monitor_capture", Datos::nuevo(a).t("monitor_id", id)),
-            Origen::Color(c) => {
-                ("color_source_v3", Datos::nuevo(a).n("color", i64::from(*c)).n("width", w.into()).n("height", h.into()))
-            }
-        };
         self.contador += 1;
-        let fuente = self.crear(tipo, &format!("{} [{}]", d.nombre, self.contador), Some(&datos));
+        let fuente = self.crear(tipo, &format!("{nombre} [{}]", self.contador), ajustes);
         if fuente.is_null() {
-            return Err(format!("No se pudo abrir {}.", d.nombre));
+            return Err(format!("No se pudo abrir {nombre}."));
         }
-        // SAFETY: la escena guarda su propia referencia a la fuente.
+        let mut f = FuenteObs { fuente, escena: null_mut(), salida: null_mut(), canal: 0, medidor: None };
+        // SAFETY: la escena y el canal guardan su propia referencia a la fuente.
         unsafe {
-            let escena = (a.obs_scene_create_private)(cs(&format!("escena {}", self.contador)).as_ptr());
-            let salida = (a.obs_scene_get_source)(escena);
-            let item = (a.obs_scene_add)(escena, fuente);
-            // Entera en pantalla, centrada y sin deformarse.
-            (a.obs_sceneitem_set_alignment)(item, 0);
-            (a.obs_sceneitem_set_bounds_alignment)(item, 0);
-            (a.obs_sceneitem_set_bounds_type)(item, 2);
-            (a.obs_sceneitem_set_bounds)(item, &Vec2 { x: w as f32, y: h as f32 });
-            (a.obs_sceneitem_set_pos)(item, &Vec2 { x: w as f32 / 2.0, y: h as f32 / 2.0 });
-            (a.obs_source_inc_showing)(salida); // sigue viva aunque no esté en vivo
-            Ok(FuenteObs { fuente, escena, salida })
+            if video {
+                let e = self.crear_escena();
+                (f.escena, f.salida) = (e.escena, e.salida);
+                let item = self.poner(e, fuente);
+                self.colocar(item, Lugar::COMPLETA);
+            } else {
+                let Some(c) = (1..=MAX_AUDIO).find(|c| !canales.contains(c)) else {
+                    (a.obs_source_release)(fuente);
+                    return Err(format!("Se permiten hasta {MAX_AUDIO} canales de audio."));
+                };
+                f.canal = c;
+                (a.obs_set_output_source)(c, fuente);
+            }
+            if (a.obs_source_get_output_flags)(fuente) & 2 != 0 {
+                f.medidor = Some(Medidor::de_fuente(a, fuente));
+            }
         }
+        Ok(f)
     }
 
-    /// Suelta una fuente. Antes hay que sacarla de En vivo y de la Vista previa.
-    pub fn cerrar(&mut self, f: FuenteObs) {
+    pub fn cerrar(&self, mut f: FuenteObs) {
         let a = self.api;
-        // SAFETY: entrar y salir del contexto gráfico garantiza que ningún dibujo siga usando la escena.
+        f.medidor = None; // antes que la fuente que mide
         unsafe {
-            (a.obs_enter_graphics)();
-            (a.obs_leave_graphics)();
-            (a.obs_source_dec_showing)(f.salida);
-            (a.obs_scene_release)(f.escena);
+            if f.canal > 0 {
+                (a.obs_set_output_source)(f.canal, null_mut());
+            }
+            if !f.escena.is_null() {
+                self.cerrar_escena(EscenaObs { escena: f.escena, salida: f.salida });
+            }
             (a.obs_source_release)(f.fuente);
         }
     }
+
+    pub fn actualizar(&self, fuente: Obj, ajustes: &Value) {
+        let d = Datos::nuevo(self.api, ajustes);
+        unsafe { (self.api.obs_source_update)(fuente, d.1) };
+    }
+
+    /// Recrea un filtro guardado por el ADV Studio actual (croma, color, compresor...).
+    pub fn filtro(&self, fuente: Obj, f: &Value) {
+        let (Some(tipo), nombre) = (f["kind"].as_str(), f["name"].as_str().unwrap_or("filtro")) else { return };
+        let d = Datos::nuevo(self.api, &f["settings"]);
+        unsafe {
+            let o = (self.api.obs_source_create_private)(cs(tipo).as_ptr(), cs(nombre).as_ptr(), d.1);
+            if !o.is_null() {
+                (self.api.obs_source_filter_add)(fuente, o);
+                (self.api.obs_source_set_enabled)(o, f["enabled"].as_bool().unwrap_or(true));
+                (self.api.obs_source_release)(o);
+            }
+        }
+    }
+
+    pub fn medida(&self, fuente: Obj) -> (f32, f32) {
+        unsafe { ((self.api.obs_source_get_width)(fuente) as f32, (self.api.obs_source_get_height)(fuente) as f32) }
+    }
+
+    // -- escenas ---------------------------------------------------------------
+
+    pub fn crear_escena(&mut self) -> EscenaObs {
+        self.contador += 1;
+        unsafe {
+            let escena = (self.api.obs_scene_create_private)(cs(&format!("escena {}", self.contador)).as_ptr());
+            let salida = (self.api.obs_scene_get_source)(escena);
+            (self.api.obs_source_inc_showing)(salida); // sigue viva aunque no esté en vivo
+            EscenaObs { escena, salida }
+        }
+    }
+
+    /// Suelta una escena que ya nadie dibuja ni tiene en vivo.
+    pub fn cerrar_escena(&self, e: EscenaObs) {
+        let a = self.api;
+        // SAFETY: entrar y salir del contexto gráfico garantiza que ningún dibujo en curso siga usándola.
+        unsafe {
+            (a.obs_enter_graphics)();
+            (a.obs_leave_graphics)();
+            (a.obs_source_dec_showing)(e.salida);
+            (a.obs_scene_release)(e.escena);
+        }
+    }
+
+    pub fn poner(&self, e: EscenaObs, fuente: Obj) -> Obj {
+        unsafe { (self.api.obs_scene_add)(e.escena, fuente) }
+    }
+
+    pub fn sacar(&self, item: Obj) {
+        unsafe { (self.api.obs_sceneitem_remove)(item) }
+    }
+
+    pub fn visible(&self, item: Obj, si: bool) {
+        unsafe { (self.api.obs_sceneitem_set_visible)(item, si) }
+    }
+
+    /// 0 = abajo del todo.
+    pub fn orden(&self, item: Obj, n: usize) {
+        unsafe { (self.api.obs_sceneitem_set_order_position)(item, n as c_int) }
+    }
+
+    pub fn colocar(&self, item: Obj, l: Lugar) {
+        let a = self.api;
+        let (w, h) = (self.cfg.ancho as f32, self.cfg.alto as f32);
+        unsafe {
+            (a.obs_sceneitem_set_alignment)(item, 0);
+            (a.obs_sceneitem_set_bounds_alignment)(item, 0);
+            match l {
+                Lugar::Libre { x, y, sx, sy } => {
+                    (a.obs_sceneitem_set_bounds_type)(item, 0);
+                    (a.obs_sceneitem_set_scale)(item, &Vec2 { x: sx, y: sy });
+                    (a.obs_sceneitem_set_pos)(item, &Vec2 { x, y });
+                }
+                Lugar::Ajustada { pct, x, y } => {
+                    (a.obs_sceneitem_set_bounds_type)(item, 2);
+                    (a.obs_sceneitem_set_bounds)(item, &Vec2 { x: w * pct / 100.0, y: h * pct / 100.0 });
+                    (a.obs_sceneitem_set_pos)(item, &Vec2 { x: w / 2.0 + x, y: h / 2.0 + y });
+                }
+            }
+        }
+    }
+
+    // -- En vivo -----------------------------------------------------------------
 
     fn usar(&mut self, t: Obj) {
         if t == self.activa {
@@ -303,30 +476,211 @@ impl Motor {
         self.activa = t;
     }
 
-    /// Manda una fuente a En vivo. `false` si todavía corre la transición anterior.
-    pub fn pasar(&mut self, f: &FuenteObs, e: Efecto) -> bool {
-        let (t, ms) = match e {
-            Efecto::Corte => (self.corte, 0),
-            Efecto::Fundido => (self.fundido, self.cfg.transicion_ms),
-        };
+    fn efecto(&self, clave: &str) -> usize {
+        EFECTOS.iter().position(|e| e.0 == clave).unwrap_or(0)
+    }
+
+    /// Manda una escena a En vivo. `false` si todavía corre la transición anterior.
+    pub fn pasar(&mut self, salida: Obj, efecto: &str, ms: u32) -> bool {
+        let i = self.efecto(efecto);
+        let t = self.efectos[i];
         self.usar(t);
-        let ok = unsafe { (self.api.obs_transition_start)(t, 0, ms, f.salida) };
+        let ok = unsafe { (self.api.obs_transition_start)(t, 0, if i == 0 { 0 } else { ms }, salida) };
         if ok {
-            self.en_vivo = f.salida;
+            self.en_vivo = salida;
         }
         ok
     }
 
-    pub fn fps(&self) -> f64 {
-        unsafe { (self.api.obs_get_active_fps)() }
+    // -- overlays ----------------------------------------------------------------
+
+    pub fn abrir_overlay(&mut self, n: usize, fuente: Obj, efecto: &str) -> Result<OverlayObs, String> {
+        let transicion = self.crear(EFECTOS[self.efecto(efecto)].2, &format!("overlay {}", n + 1), &Value::Null);
+        if transicion.is_null() {
+            return Err("El motor no pudo crear el overlay.".into());
+        }
+        let (dentro, vacia) = (self.crear_escena(), self.crear_escena());
+        let item = self.poner(dentro, fuente);
+        unsafe {
+            (self.api.obs_transition_set_size)(transicion, self.cfg.ancho, self.cfg.alto);
+            (self.api.obs_transition_set)(transicion, vacia.salida);
+            (self.api.obs_set_output_source)(CANAL_OVERLAY + n as u32, transicion);
+        }
+        Ok(OverlayObs { dentro, vacia, item, transicion })
     }
 
-    pub fn grabando(&self) -> Option<Duration> {
-        self.grabacion.as_ref().filter(|g| g.cerrando.is_none()).map(|g| g.desde.elapsed())
+    pub fn colocar_overlay(&self, o: &OverlayObs, l: Lugar) {
+        self.colocar(o.item, l);
     }
 
-    pub fn cerrando_archivo(&self) -> bool {
-        self.grabacion.as_ref().is_some_and(|g| g.cerrando.is_some())
+    pub fn mostrar_overlay(&self, o: &OverlayObs, si: bool, efecto: &str, ms: u32) {
+        let destino = if si { o.dentro.salida } else { o.vacia.salida };
+        let ms = if efecto == "cut" { 0 } else { ms };
+        unsafe {
+            if !(self.api.obs_transition_start)(o.transicion, 0, ms, destino) {
+                (self.api.obs_transition_set)(o.transicion, destino); // ya había una en curso: cambia sin efecto
+            }
+        }
+    }
+
+    pub fn cerrar_overlay(&self, n: usize, o: OverlayObs) {
+        unsafe {
+            (self.api.obs_set_output_source)(CANAL_OVERLAY + n as u32, null_mut());
+            (self.api.obs_source_release)(o.transicion);
+        }
+        self.cerrar_escena(o.dentro);
+        self.cerrar_escena(o.vacia);
+    }
+
+    // -- audio y videos ------------------------------------------------------------
+
+    pub fn volumen(&self, f: Obj, v: f32, silencio: bool) {
+        unsafe {
+            (self.api.obs_source_set_muted)(f, silencio);
+            (self.api.obs_source_set_volume)(f, if silencio { 0.0 } else { v });
+        }
+    }
+
+    /// Bit 0 = Master, 1 = A, 2 = B.
+    pub fn rutas(&self, f: Obj, mascara: u32) {
+        unsafe { (self.api.obs_source_set_audio_mixers)(f, mascara) }
+    }
+
+    pub fn escuchar(&self, f: Obj, si: bool) {
+        unsafe { (self.api.obs_source_set_monitoring_type)(f, if si { 2 } else { 0 }) }
+    }
+
+    pub fn mono(&self, f: Obj, si: bool) {
+        unsafe {
+            let b = (self.api.obs_source_get_flags)(f);
+            (self.api.obs_source_set_flags)(f, if si { b | 2 } else { b & !2 });
+        }
+    }
+
+    /// (segundo actual, duración, en pausa) de un video.
+    pub fn video(&self, f: Obj) -> (f64, f64, bool) {
+        let a = self.api;
+        unsafe {
+            let s = |ms: i64| ms.max(0) as f64 / 1000.0;
+            // 1 = reproduciendo, 2 = abriendo, 3 = cargando
+            let pausa = !(1..=3).contains(&(a.obs_source_media_get_state)(f));
+            (s((a.obs_source_media_get_time)(f)), s((a.obs_source_media_get_duration)(f)), pausa)
+        }
+    }
+
+    pub fn video_pausa(&self, f: Obj, pausa: bool) {
+        unsafe {
+            if !pausa && (self.api.obs_source_media_get_state)(f) != 4 {
+                (self.api.obs_source_media_restart)(f); // terminado o detenido: vuelve a empezar
+            } else {
+                (self.api.obs_source_media_play_pause)(f, pausa);
+            }
+        }
+    }
+
+    pub fn video_reiniciar(&self, f: Obj) {
+        unsafe { (self.api.obs_source_media_restart)(f) }
+    }
+
+    pub fn video_ir(&self, f: Obj, segundo: f64) {
+        unsafe { (self.api.obs_source_media_set_time)(f, (segundo * 1000.0) as i64) }
+    }
+
+    pub fn fps(&self) -> (f64, f64) {
+        unsafe { ((self.api.obs_get_active_fps)(), (self.api.obs_get_average_frame_time_ns)() as f64 / 1e6) }
+    }
+
+    // -- grabar y transmitir ---------------------------------------------------------
+
+    fn codificar(&mut self, bus: usize) -> Result<(), String> {
+        let a = self.api;
+        let c = &self.cfg;
+        let base = |extra: Value| {
+            let mut v = json!({"rate_control": "CBR", "bitrate": c.video_kbps, "keyint_sec": 2, "profile": "high"});
+            if let (Some(v), Some(e)) = (v.as_object_mut(), extra.as_object()) {
+                v.extend(e.clone());
+            }
+            v
+        };
+        let mut plan = Vec::new();
+        if c.gpu {
+            plan.push(("obs_nvenc_h264_tex", base(json!({"preset2": "p5"}))));
+            plan.push(("obs_qsv11_v2", base(json!({"target_usage": "balanced"}))));
+            plan.push(("h264_texture_amf", base(json!({"preset": "balanced"}))));
+            plan.retain(|(t, _)| self.codificadores.contains(*t));
+        }
+        let preset = c.otro("x264_preset").as_str().filter(|p| ["veryfast", "superfast", "ultrafast"].contains(p));
+        plan.push(("obs_x264", base(json!({"preset": preset.unwrap_or("veryfast")}))));
+        unsafe {
+            for (tipo, ajustes) in plan {
+                if !self.video.is_null() {
+                    break;
+                }
+                let d = Datos::nuevo(a, &ajustes);
+                self.video = (a.obs_video_encoder_create)(cs(tipo).as_ptr(), c"adv_video".as_ptr(), d.1, null_mut());
+            }
+            if self.audios[bus].is_null() {
+                let d = Datos::nuevo(a, &json!({"bitrate": c.audio_kbps}));
+                self.audios[bus] =
+                    (a.obs_audio_encoder_create)(c"ffmpeg_aac".as_ptr(), c"adv_audio".as_ptr(), d.1, bus, null_mut());
+            }
+            if self.video.is_null() || self.audios[bus].is_null() {
+                self.soltar_codificadores();
+                return Err("Al motor le falta el codificador de video o el de audio.".into());
+            }
+            if self.grabacion.is_none() && self.transmision.is_none() {
+                (a.obs_encoder_set_video)(self.video, (a.obs_get_video)());
+            }
+            (a.obs_encoder_set_audio)(self.audios[bus], (a.obs_get_audio)());
+        }
+        Ok(())
+    }
+
+    fn soltar_codificadores(&mut self) {
+        if self.grabacion.is_none() && self.transmision.is_none() {
+            unsafe {
+                (self.api.obs_encoder_release)(self.video); // libobs acepta NULL
+                self.audios.iter().for_each(|e| (self.api.obs_encoder_release)(*e));
+            }
+            self.video = null_mut();
+            self.audios = [null_mut(); BUSES];
+        }
+    }
+
+    fn bus(&self, clave: &str) -> usize {
+        self.cfg.otro(clave).as_u64().map_or(0, |n| n as usize).min(BUSES - 1)
+    }
+
+    fn arrancar(&mut self, tipo: &str, nombre: &str, ajustes: &Value, bus: usize, servicio: Obj, ruta: PathBuf) -> Result<Salida, String> {
+        let a = self.api;
+        let d = Datos::nuevo(a, ajustes);
+        unsafe {
+            let obj = (a.obs_output_create)(cs(tipo).as_ptr(), cs(nombre).as_ptr(), d.1, null_mut());
+            let s = Salida { obj, servicio, ruta, desde: Instant::now(), cerrando: None };
+            if obj.is_null() {
+                self.soltar(&s);
+                return Err(format!("Al motor le falta la salida {tipo}."));
+            }
+            (a.obs_output_set_video_encoder)(obj, self.video);
+            (a.obs_output_set_audio_encoder)(obj, self.audios[bus], 0);
+            if !servicio.is_null() {
+                (a.obs_output_set_service)(obj, servicio);
+                (a.obs_output_set_reconnect_settings)(obj, 20, 10);
+            }
+            if !(a.obs_output_start)(obj) {
+                let e = texto((a.obs_output_get_last_error)(obj));
+                self.soltar(&s);
+                return Err(if e.is_empty() { "El motor no pudo empezar. Revisa los ajustes.".into() } else { e });
+            }
+            Ok(s)
+        }
+    }
+
+    fn soltar(&self, s: &Salida) {
+        unsafe {
+            (self.api.obs_output_release)(s.obj);
+            (self.api.obs_service_release)(s.servicio);
+        }
     }
 
     pub fn grabar(&mut self, ruta: PathBuf) -> Result<(), String> {
@@ -336,79 +690,122 @@ impl Motor {
         if let Some(c) = ruta.parent() {
             std::fs::create_dir_all(c).map_err(|e| format!("No se pudo crear {}: {e}", c.display()))?;
         }
-        let a = self.api;
-        let dv = Datos::nuevo(a)
-            .t("rate_control", "CBR")
-            .n("bitrate", self.cfg.video_kbps)
-            .n("keyint_sec", 2)
-            .t("profile", "high")
-            .t("preset", "veryfast");
-        let da = Datos::nuevo(a).n("bitrate", self.cfg.audio_kbps);
-        let ds = Datos::nuevo(a).t("path", &ruta.to_string_lossy());
-        // SAFETY: lo que se crea aquí se suelta en `soltar_grabacion`.
-        unsafe {
-            let g = Grabacion {
-                video: (a.obs_video_encoder_create)(c"obs_x264".as_ptr(), c"adv_video".as_ptr(), dv.1, null_mut()),
-                audio: (a.obs_audio_encoder_create)(c"ffmpeg_aac".as_ptr(), c"adv_audio".as_ptr(), da.1, 0, null_mut()),
-                salida: (a.obs_output_create)(c"mp4_output".as_ptr(), c"adv_rec".as_ptr(), ds.1, null_mut()),
-                ruta,
-                desde: Instant::now(),
-                cerrando: None,
-            };
-            if g.video.is_null() || g.audio.is_null() || g.salida.is_null() {
-                self.soltar_grabacion(&g);
-                return Err("Al motor le falta el codificador de video, el de audio o la salida MP4.".into());
-            }
-            (a.obs_encoder_set_video)(g.video, (a.obs_get_video)());
-            (a.obs_encoder_set_audio)(g.audio, (a.obs_get_audio)());
-            (a.obs_output_set_video_encoder)(g.salida, g.video);
-            (a.obs_output_set_audio_encoder)(g.salida, g.audio, 0);
-            if !(a.obs_output_start)(g.salida) {
-                let e = texto((a.obs_output_get_last_error)(g.salida));
-                self.soltar_grabacion(&g);
-                return Err(if e.is_empty() { "No se pudo iniciar la grabación.".into() } else { e });
-            }
-            self.grabacion = Some(g);
-        }
+        let bus = self.bus("rec_bus");
+        self.codificar(bus)?;
+        let r = self.arrancar("mp4_output", "adv_rec", &json!({"path": ruta.to_string_lossy()}), bus, null_mut(), ruta);
+        self.grabacion = r.map_err(|e| {
+            self.soltar_codificadores();
+            e
+        })?
+        .into();
         Ok(())
     }
 
-    /// Pide parar. El archivo se cierra solo; `revisar` avisa cuando ya está guardado.
-    pub fn detener(&mut self) {
-        if let Some(g) = self.grabacion.as_mut().filter(|g| g.cerrando.is_none()) {
-            g.cerrando = Some(Instant::now());
-            unsafe { (self.api.obs_output_stop)(g.salida) };
+    pub fn transmitir(&mut self) -> Result<(), String> {
+        if self.transmision.is_some() {
+            return Err("La transmisión anterior todavía se está cerrando.".into());
+        }
+        let (url, clave) = (self.cfg.servidor.trim().to_string(), self.cfg.clave.trim().to_string());
+        let tipo = tipo_de_salida(&url, &clave)?;
+        let bus = self.bus("stream_bus");
+        self.codificar(bus)?;
+        let d = Datos::nuevo(self.api, &json!({"server": url, "key": clave}));
+        let servicio =
+            unsafe { (self.api.obs_service_create)(c"rtmp_custom".as_ptr(), c"adv_service".as_ptr(), d.1, null_mut()) };
+        let r = self.arrancar(tipo, "adv_stream", &json!({}), bus, servicio, PathBuf::new());
+        self.transmision = r.map_err(|e| {
+            self.soltar_codificadores();
+            e
+        })?
+        .into();
+        Ok(())
+    }
+
+    fn parar(api: &Api, s: &mut Option<Salida>) {
+        if let Some(s) = s.as_mut().filter(|s| s.cerrando.is_none()) {
+            s.cerrando = Some(Instant::now());
+            unsafe { (api.obs_output_stop)(s.obj) };
         }
     }
 
-    /// Se llama varias veces por segundo: nota cuando la grabación terminó, pedida o no.
-    pub fn revisar(&mut self) -> Option<Aviso> {
-        let g = self.grabacion.as_ref()?;
-        let viva = unsafe { (self.api.obs_output_active)(g.salida) };
-        let (pedida, vencida) = (g.cerrando.is_some(), g.cerrando.is_some_and(|t| t.elapsed() > CIERRE));
-        if viva && !vencida {
+    /// Pide parar. El archivo se cierra solo; `revisar` avisa cuando ya está guardado.
+    pub fn parar_grabacion(&mut self) {
+        Self::parar(self.api, &mut self.grabacion);
+    }
+
+    pub fn parar_transmision(&mut self) {
+        Self::parar(self.api, &mut self.transmision);
+    }
+
+    pub fn grabando(&self) -> Option<Duration> {
+        self.grabacion.as_ref().filter(|g| g.cerrando.is_none()).map(|g| g.desde.elapsed())
+    }
+
+    pub fn transmitiendo(&self) -> Option<Duration> {
+        self.transmision.as_ref().filter(|g| g.cerrando.is_none()).map(|g| g.desde.elapsed())
+    }
+
+    pub fn cuadros_perdidos(&self) -> i32 {
+        self.transmision.as_ref().map_or(0, |t| unsafe { (self.api.obs_output_get_frames_dropped)(t.obj) })
+    }
+
+    pub fn cerrando_archivo(&self) -> bool {
+        self.grabacion.as_ref().is_some_and(|g| g.cerrando.is_some())
+    }
+
+    pub fn ocupado(&self) -> bool {
+        self.grabacion.is_some() || self.transmision.is_some()
+    }
+
+    /// Si la salida ya terminó, la suelta y dice si terminó bien (`Ok`) o por qué no.
+    fn terminada(&mut self, graba: bool) -> Option<(PathBuf, Result<(), String>)> {
+        let a = self.api;
+        let hueco = if graba { &mut self.grabacion } else { &mut self.transmision };
+        let s = hueco.as_ref()?;
+        let vencida = s.cerrando.is_some_and(|t| t.elapsed() > CIERRE);
+        if unsafe { (a.obs_output_active)(s.obj) } && !vencida {
             return None;
         }
-        let g = self.grabacion.take()?;
-        let error = unsafe { texto((self.api.obs_output_get_last_error)(g.salida)) };
+        let s = hueco.take()?;
+        let error = unsafe { texto((a.obs_output_get_last_error)(s.obj)) };
         if vencida {
-            unsafe { (self.api.obs_output_force_stop)(g.salida) };
+            unsafe { (a.obs_output_force_stop)(s.obj) };
         }
-        self.soltar_grabacion(&g);
-        Some(if pedida && !vencida && error.is_empty() {
-            Aviso::Guardada(g.ruta)
-        } else if error.is_empty() {
-            Aviso::Cortada(format!("La grabación se cortó. Revisa el archivo {}", g.ruta.display()))
-        } else {
-            Aviso::Cortada(error)
+        self.soltar(&s);
+        self.soltar_codificadores();
+        let bien = s.cerrando.is_some() && !vencida && error.is_empty();
+        Some((s.ruta, if bien { Ok(()) } else { Err(error) }))
+    }
+
+    /// Se llama varias veces por segundo: nota cuando algo terminó, pedido o no.
+    pub fn revisar(&mut self) -> Option<Aviso> {
+        if let Some((ruta, r)) = self.terminada(true) {
+            return Some(match r {
+                Ok(()) => Aviso::Guardada(ruta),
+                Err(e) if e.is_empty() => {
+                    Aviso::GrabacionCortada(format!("La grabación se cortó. Revisa el archivo {}", ruta.display()))
+                }
+                Err(e) => Aviso::GrabacionCortada(format!("La grabación se cortó: {e}")),
+            });
+        }
+        let (_, r) = self.terminada(false)?;
+        Some(match r {
+            Ok(()) => Aviso::TransmisionTerminada,
+            Err(e) if e.is_empty() => {
+                Aviso::TransmisionCortada("No se pudo transmitir. Revisa el internet, el servidor y la clave".into())
+            }
+            Err(e) => Aviso::TransmisionCortada(format!("No se pudo transmitir: {e}")),
         })
     }
 
-    fn soltar_grabacion(&self, g: &Grabacion) {
-        unsafe {
-            (self.api.obs_output_release)(g.salida); // libobs acepta NULL en los tres
-            (self.api.obs_encoder_release)(g.video);
-            (self.api.obs_encoder_release)(g.audio);
+    /// Cierra la grabación y la transmisión y espera a que terminen.
+    pub fn terminar_salidas(&mut self) {
+        self.parar_grabacion();
+        self.parar_transmision();
+        while self.ocupado() {
+            if self.revisar().is_none() {
+                std::thread::sleep(Duration::from_millis(30));
+            }
         }
     }
 
@@ -417,8 +814,7 @@ impl Motor {
         self.en_vivo = null_mut();
         unsafe {
             (self.api.obs_set_output_source)(0, null_mut());
-            (self.api.obs_transition_clear)(self.corte);
-            (self.api.obs_transition_clear)(self.fundido);
+            self.efectos.iter().for_each(|t| (self.api.obs_transition_clear)(*t));
         }
     }
 }
@@ -426,16 +822,11 @@ impl Motor {
 impl Drop for Motor {
     /// Apaga libobs. Las fuentes y las pantallas se sueltan antes (lo hace `Estudio::apagar`).
     fn drop(&mut self) {
-        self.detener();
-        while self.grabacion.is_some() {
-            if self.revisar().is_none() {
-                std::thread::sleep(Duration::from_millis(30));
-            }
-        }
+        self.terminar_salidas();
+        self.mezclas.clear();
         unsafe {
             (self.api.obs_set_output_source)(0, null_mut());
-            (self.api.obs_source_release)(self.corte);
-            (self.api.obs_source_release)(self.fundido);
+            self.efectos.iter().for_each(|t| (self.api.obs_source_release)(*t));
             for _ in 0..10 {
                 if !(self.api.obs_wait_for_destroy_queue)() {
                     break;
@@ -444,6 +835,20 @@ impl Drop for Motor {
             (self.api.obs_shutdown)();
         }
     }
+}
+
+/// Qué salida de OBS corresponde a la dirección, o qué falta para transmitir.
+fn tipo_de_salida(url: &str, clave: &str) -> Result<&'static str, String> {
+    if url.is_empty() {
+        return Err("Falta la dirección del servidor. Se pone en Ajustes.".into());
+    }
+    if url.starts_with("srt://") || url.starts_with("rist://") {
+        return Ok("ffmpeg_mpegts_muxer");
+    }
+    if clave.is_empty() {
+        return Err("Falta la clave de transmisión. Se pone en Ajustes.".into());
+    }
+    Ok("rtmp_output")
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -468,6 +873,22 @@ mod tests {
         assert_eq!(encajar((1280, 720), (1000, 360)), Some((180, 0, 640, 360)));
         assert_eq!(encajar((1280, 720), (640, 480)), Some((0, 60, 640, 360)));
         assert_eq!(encajar((1280, 720), (0, 480)), None);
+    }
+
+    #[test]
+    fn la_direccion_decide_como_se_transmite() {
+        assert_eq!(tipo_de_salida("srt://1.2.3.4:9000", ""), Ok("ffmpeg_mpegts_muxer"));
+        assert_eq!(tipo_de_salida("rtmp://a", "k"), Ok("rtmp_output"));
+        assert!(tipo_de_salida("rtmp://a", "").is_err());
+        assert!(tipo_de_salida("", "k").is_err());
+    }
+
+    #[test]
+    fn el_lugar_se_guarda_y_se_recupera() {
+        for l in [Lugar::COMPLETA, Lugar::Libre { x: 10.0, y: 20.5, sx: 0.5, sy: 0.25 }] {
+            assert_eq!(Lugar::de_json(&l.a_json()), l);
+        }
+        assert_eq!(Lugar::de_json(&Value::Null), Lugar::COMPLETA);
     }
 
     /// Los tamaños que espera OBS 33 en Windows de 64 bits; si cambian, el motor leería basura.

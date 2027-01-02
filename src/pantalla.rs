@@ -6,12 +6,12 @@ use crate::motor::encajar;
 use std::ffi::c_void;
 use std::ptr::null_mut;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, RegisterClassW, SW_HIDE, SWP_NOACTIVATE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, RegisterClassW, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE,
     SWP_NOCOPYBITS, SWP_SHOWWINDOW, SetWindowPos, ShowWindow, WM_NCHITTEST, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS,
     WS_EX_NOPARENTNOTIFY,
 };
@@ -23,13 +23,16 @@ struct Dibujo {
     /// `true`: la mezcla que sale al aire. `false`: la fuente de `fuente`.
     programa: bool,
     fuente: AtomicPtr<c_void>,
+    /// Dónde empieza y cuánto mide el video completo respecto a la ventana, que puede mostrar solo un trozo.
+    todo: [AtomicI32; 4],
 }
 
 pub struct Pantalla {
     hwnd: HWND,
     display: Obj,
     dibujo: Box<Dibujo>,
-    lugar: Option<[i32; 4]>,
+    lugar: Option<([i32; 4], [i32; 4])>,
+    encendida: bool,
 }
 
 fn ancho(t: &str) -> Vec<u16> {
@@ -43,14 +46,16 @@ unsafe extern "system" fn mensajes(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRE
     unsafe { DefWindowProcW(h, m, w, l) }
 }
 
-unsafe extern "C" fn dibujar(param: *mut c_void, cx: u32, cy: u32) {
+unsafe extern "C" fn dibujar(param: *mut c_void, _: u32, _: u32) {
     // SAFETY: `Pantalla` quita este dibujo antes de soltar el `Dibujo`.
     let d = unsafe { &*param.cast::<Dibujo>() };
     let fuente = d.fuente.load(Ordering::Acquire);
     if !d.programa && fuente.is_null() {
         return;
     }
-    let Some((x, y, w, h)) = encajar(d.lienzo, (cx, cy)) else { return };
+    let [dx, dy, tw, th] = [0, 1, 2, 3].map(|i| d.todo[i].load(Ordering::Relaxed));
+    let Some((x, y, w, h)) = encajar(d.lienzo, (tw.max(0) as u32, th.max(0) as u32)) else { return };
+    let (x, y) = (x + dx, y + dy);
     let a = d.api;
     unsafe {
         (a.gs_projection_push)();
@@ -112,9 +117,10 @@ impl Pantalla {
                 DestroyWindow(hwnd);
                 return Err("El motor no pudo dibujar en la ventana del video.".into());
             }
-            let dibujo = Box::new(Dibujo { api, lienzo, programa, fuente: AtomicPtr::new(null_mut()) });
+            let dibujo = Box::new(Dibujo { api, lienzo, programa, fuente: AtomicPtr::new(null_mut()), todo: Default::default() });
+            (api.obs_display_set_enabled)(display, false);
             (api.obs_display_add_draw_callback)(display, dibujar, (&raw const *dibujo).cast_mut().cast());
-            Ok(Self { hwnd, display, dibujo, lugar: None })
+            Ok(Self { hwnd, display, dibujo, lugar: None, encendida: false })
         }
     }
 
@@ -123,21 +129,42 @@ impl Pantalla {
         self.dibujo.fuente.store(fuente, Ordering::Release);
     }
 
-    /// Pone el video en su sitio, en píxeles reales de la ventana.
-    pub fn colocar(&mut self, lugar: [i32; 4]) {
-        if self.lugar == Some(lugar) {
-            return;
+    /// Pone el video en su sitio, en píxeles reales de la ventana. `visto` es el trozo que queda a la vista
+    /// (una miniatura a medio desplazar en la lista se recorta).
+    pub fn colocar(&mut self, todo: [i32; 4], visto: [i32; 4]) {
+        let [x, y, w, h] = visto;
+        if w < 2 || h < 2 {
+            return self.ocultar();
         }
-        let [x, y, w, h] = lugar;
-        unsafe {
-            if w < 2 || h < 2 {
-                ShowWindow(self.hwnd, SW_HIDE);
-            } else {
+        if self.lugar != Some((todo, visto)) {
+            for (a, v) in self.dibujo.todo.iter().zip([todo[0] - x, todo[1] - y, todo[2], todo[3]]) {
+                a.store(v, Ordering::Relaxed);
+            }
+            unsafe {
                 SetWindowPos(self.hwnd, null_mut(), x, y, w, h, SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_SHOWWINDOW);
-                (self.dibujo.api.obs_display_resize)(self.display, w as u32, h as u32);
+                if self.lugar.is_none_or(|(_, v)| (v[2], v[3]) != (w, h)) {
+                    (self.dibujo.api.obs_display_resize)(self.display, w as u32, h as u32);
+                }
+            }
+            self.lugar = Some((todo, visto));
+        }
+        if !self.encendida {
+            self.encendida = true;
+            unsafe {
+                (self.dibujo.api.obs_display_set_enabled)(self.display, true);
+                ShowWindow(self.hwnd, SW_SHOWNA);
             }
         }
-        self.lugar = Some(lugar);
+    }
+
+    /// Fuera de la vista no gasta gráfica.
+    pub fn ocultar(&mut self) {
+        if std::mem::take(&mut self.encendida) {
+            unsafe {
+                (self.dibujo.api.obs_display_set_enabled)(self.display, false);
+                ShowWindow(self.hwnd, SW_HIDE);
+            }
+        }
     }
 }
 

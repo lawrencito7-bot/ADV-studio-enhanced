@@ -14,9 +14,11 @@ gpui = { version = "=0.3.0", default-features = false, features = ["font-kit", "
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11"] }
 libloading = "0.8"
 raw-window-handle = "0.6"
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+unicode-segmentation = "1.14.0"
 
 [profile.dev]
 debug = false

@@ -19,7 +19,7 @@ def cerca(a, b, margen=28):
     return all(abs(x - y) <= margen for x, y in zip(a, b))
 
 
-# 1. Grabar sin ventana, con un fundido de azul a naranja.
+# 1. Grabar sin ventana, con un fundido de azul a naranja, un overlay y un título.
 video = res / "grabacion.mp4"
 try:
     codigo = subprocess.run([str(exe), "--prueba", str(video)], timeout=120).returncode
@@ -38,6 +38,15 @@ else:
           "primer color:", medio(cuadros[0]), "último:", medio(cuadros[-1]))
     if not 150 <= len(cuadros) <= 210:
         fallas.append("el video no dura unos 6 segundos")
+    ultimo = cuadros[-1]
+    esquina = ultimo.getpixel((int(ultimo.width * 0.85), int(ultimo.height * 0.15)))
+    abajo = ultimo.crop((0, int(ultimo.height * 0.7), ultimo.width // 2, ultimo.height)).convert("L")
+    print("Overlay:", esquina, "brillo máximo del título:", abajo.getextrema()[1])
+    ultimo.save(res / "ultimo_cuadro.png")
+    if not cerca(esquina, AZUL):
+        fallas.append("no se ve el overlay en la grabación")
+    if abajo.getextrema()[1] < 220:
+        fallas.append("no se ve el título en la grabación")
     if not cerca(medio(cuadros[0]), AZUL) or not cerca(medio(cuadros[-1]), NARANJA):
         fallas.append("los colores grabados no son los esperados")
     if audio != 1:

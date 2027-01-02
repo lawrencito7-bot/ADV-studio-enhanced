@@ -1,17 +1,21 @@
 //! ADV Studio en Rust: interfaz con GPUI y video con el motor de OBS (libobs 33).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod audio;
+mod biblia;
+mod campo;
 mod config;
 mod estudio;
 mod ffi;
+mod iconos;
 mod motor;
 #[cfg(any(windows, feature = "revisar-windows"))]
 mod pantalla;
 mod ui;
 
-use config::Config;
-use estudio::Estudio;
-use motor::{Efecto, Motor};
+use config::Guardado;
+use estudio::{Contenido, Estudio, tipo};
+use motor::{Aviso, Motor};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -20,25 +24,48 @@ pub fn carpeta() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default()
 }
 
-/// `--prueba salida.mp4`: graba unos segundos sin ventana, pasando de un color a otro, y termina.
-fn prueba(ruta: PathBuf) -> Result<String, String> {
-    let cfg = Config::default();
-    let mut e = Estudio::nuevo(Some(Motor::iniciar(&carpeta(), cfg.clone())?), cfg);
-    let (version, faltan) = e.motor.as_ref().map(|m| (m.version.clone(), m.sin_cargar.join(", "))).unwrap_or_default();
-    let aparatos: Vec<_> = e.disponibles.iter().map(|d| d.nombre.clone()).collect();
-    let colores: Vec<_> = e.disponibles.iter().filter(|d| matches!(d.origen, motor::Origen::Color(_))).cloned().collect();
-    for c in &colores {
-        e.agregar(c);
+/// Azul en vivo y naranja en Vista previa, para probar sin cámara (0xAABBGGRR).
+pub fn colores(e: &mut Estudio) {
+    let Some(t) = tipo("color") else { return };
+    let azul = e.agregar(t, "Azul", estudio::ajustes_de(t, &0xFF8A_4A1Eu32.to_string()));
+    let b = e.nueva_escena("Naranja");
+    e.ver(b);
+    e.agregar(t, "Naranja", estudio::ajustes_de(t, &0xFF1E_78D2u32.to_string()));
+    if let Some(u) = azul {
+        e.asignar_overlay(1, Contenido::Entrada(u));
+        e.ajustar_overlay(1, |a| (a.pos, a.tam, a.efecto) = ("tr".into(), 30.0, "cut".into()));
     }
-    std::thread::sleep(Duration::from_secs(1));
-    e.motor.as_mut().ok_or("sin motor")?.grabar(ruta.clone())?;
-    std::thread::sleep(Duration::from_secs(3));
-    e.pasar(Efecto::Fundido);
-    if e.en_vivo != Some(2) {
+}
+
+/// `--prueba salida.mp4`: graba unos segundos sin ventana con un fundido, un overlay y un título, y termina.
+fn prueba(ruta: PathBuf) -> Result<String, String> {
+    let motor = Motor::iniciar(&carpeta(), config::Config::default())?;
+    let mut e = Estudio::nuevo(Some(motor), Guardado::default(), false);
+    let (version, faltan) = e.motor.as_ref().map(|m| (m.version.clone(), m.sin_cargar.join(", "))).unwrap_or_default();
+    let aparatos: Vec<_> = estudio::TIPOS.iter().flat_map(|t| e.aparatos(t)).map(|a| a.nombre).collect();
+    colores(&mut e);
+    let esperar = |e: &mut Estudio, s: f32| {
+        let fin = std::time::Instant::now() + Duration::from_secs_f32(s);
+        while std::time::Instant::now() < fin {
+            e.revisar();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    esperar(&mut e, 1.0);
+    e.motor.as_mut().ok_or("sin motor")?.grabar(ruta)?;
+    esperar(&mut e, 2.0);
+    e.pasar("fade");
+    if e.mensaje.1 {
         return Err(format!("El fundido no arrancó: {}", e.mensaje.0));
     }
-    std::thread::sleep(Duration::from_secs(3));
-    e.motor.as_mut().ok_or("sin motor")?.detener();
+    esperar(&mut e, 1.5);
+    e.alternar_overlay(1);
+    e.mostrar_titulo("ADV Studio", "Prueba");
+    esperar(&mut e, 2.5);
+    if e.mensaje.1 {
+        return Err(e.mensaje.0);
+    }
+    e.motor.as_mut().ok_or("sin motor")?.parar_grabacion();
     let fin = loop {
         if let Some(a) = e.motor.as_mut().and_then(Motor::revisar) {
             break a;
@@ -47,12 +74,12 @@ fn prueba(ruta: PathBuf) -> Result<String, String> {
     };
     e.apagar();
     match fin {
-        motor::Aviso::Guardada(r) => Ok(format!(
+        Aviso::Guardada(r) => Ok(format!(
             "OBS {version}\nAparatos: {}\nMódulos sin cargar: {faltan}\nGrabado: {}",
             aparatos.join(", "),
             r.display()
         )),
-        motor::Aviso::Cortada(t) => Err(t),
+        otro => Err(format!("{otro:?}")),
     }
 }
 
@@ -71,7 +98,7 @@ fn main() {
         std::process::exit(codigo);
     }
     ui::abrir(ui::Opciones {
-        sin_motor: args.iter().any(|a| a == "--sin-motor"),
+        muestra: args.iter().any(|a| a == "--muestra"),
         colores: args.iter().any(|a| a == "--colores"),
     });
 }

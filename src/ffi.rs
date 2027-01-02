@@ -2,7 +2,7 @@
 //! Las firmas salen de las cabeceras de OBS 33, las mismas que usa `pylibobs` 33.0.0.2.
 
 use libloading::Library;
-use std::ffi::{c_char, c_int, c_longlong, c_void};
+use std::ffi::{c_char, c_int, c_void};
 use std::path::Path;
 
 /// Cualquier objeto de libobs (fuente, escena, salida...). libobs es su dueño y cuenta las referencias.
@@ -51,6 +51,17 @@ pub struct InitData {
     pub adapter: u32,
 }
 
+/// `struct audio_data`: un puntero por canal (float de 32 bits) y cuántas muestras trae cada uno.
+#[repr(C)]
+pub struct AudioData {
+    pub data: [*const f32; 8],
+    pub frames: u32,
+    pub timestamp: u64,
+}
+
+pub type CapturaFn = unsafe extern "C" fn(param: *mut c_void, fuente: Obj, audio: *const AudioData, silencio: bool);
+pub type MezclaFn = unsafe extern "C" fn(param: *mut c_void, mezcla: usize, audio: *const AudioData);
+
 macro_rules! api {
     ($($name:ident($($t:ty),*) $(-> $r:ty)?;)*) => {
         #[allow(dead_code)]
@@ -93,11 +104,13 @@ api! {
     obs_leave_graphics();
     obs_wait_for_destroy_queue() -> bool;
     obs_get_active_fps() -> f64;
+    obs_get_average_frame_time_ns() -> u64;
+    obs_enum_input_types(usize, *mut *const c_char) -> bool;
+    obs_enum_encoder_types(usize, *mut *const c_char) -> bool;
+    obs_set_audio_monitoring_device(*const c_char, *const c_char) -> bool;
 
-    obs_data_create() -> Obj;
+    obs_data_create_from_json(*const c_char) -> Obj;
     obs_data_release(Obj);
-    obs_data_set_string(Obj, *const c_char, *const c_char);
-    obs_data_set_int(Obj, *const c_char, c_longlong);
 
     obs_source_create(*const c_char, *const c_char, Obj, Obj) -> Obj;
     obs_source_create_private(*const c_char, *const c_char, Obj) -> Obj;
@@ -105,6 +118,29 @@ api! {
     obs_source_inc_showing(Obj);
     obs_source_dec_showing(Obj);
     obs_source_video_render(Obj);
+    obs_source_update(Obj, Obj);
+    obs_source_get_width(Obj) -> u32;
+    obs_source_get_height(Obj) -> u32;
+    obs_source_get_output_flags(Obj) -> u32;
+    obs_source_filter_add(Obj, Obj);
+    obs_source_set_enabled(Obj, bool);
+    obs_source_set_volume(Obj, f32);
+    obs_source_set_muted(Obj, bool);
+    obs_source_set_audio_mixers(Obj, u32);
+    obs_source_set_monitoring_type(Obj, c_int);
+    obs_source_get_flags(Obj) -> u32;
+    obs_source_set_flags(Obj, u32);
+    obs_source_get_speaker_layout(Obj) -> c_int;
+    obs_source_add_audio_capture_callback(Obj, CapturaFn, *mut c_void);
+    obs_source_remove_audio_capture_callback(Obj, CapturaFn, *mut c_void);
+    obs_add_raw_audio_callback(usize, *const c_void, MezclaFn, *mut c_void);
+    obs_remove_raw_audio_callback(usize, MezclaFn, *mut c_void);
+    obs_source_media_play_pause(Obj, bool);
+    obs_source_media_restart(Obj);
+    obs_source_media_get_duration(Obj) -> i64;
+    obs_source_media_get_time(Obj) -> i64;
+    obs_source_media_set_time(Obj, i64);
+    obs_source_media_get_state(Obj) -> c_int;
     obs_source_properties(Obj) -> Obj;
     obs_properties_get(Obj, *const c_char) -> Obj;
     obs_properties_destroy(Obj);
@@ -122,6 +158,10 @@ api! {
     obs_sceneitem_set_bounds_alignment(Obj, u32);
     obs_sceneitem_set_bounds(Obj, *const Vec2);
     obs_sceneitem_set_pos(Obj, *const Vec2);
+    obs_sceneitem_set_scale(Obj, *const Vec2);
+    obs_sceneitem_set_visible(Obj, bool);
+    obs_sceneitem_set_order_position(Obj, c_int);
+    obs_sceneitem_remove(Obj);
 
     obs_transition_start(Obj, c_int, u32, Obj) -> bool;
     obs_transition_set(Obj, Obj);
@@ -142,10 +182,16 @@ api! {
     obs_output_force_stop(Obj);
     obs_output_active(Obj) -> bool;
     obs_output_get_last_error(Obj) -> *const c_char;
+    obs_output_get_frames_dropped(Obj) -> c_int;
+    obs_output_set_reconnect_settings(Obj, c_int, c_int);
+    obs_output_set_service(Obj, Obj);
+    obs_service_create(*const c_char, *const c_char, Obj, Obj) -> Obj;
+    obs_service_release(Obj);
 
     obs_display_create(*const InitData, u32) -> Obj;
     obs_display_destroy(Obj);
     obs_display_resize(Obj, u32, u32);
+    obs_display_set_enabled(Obj, bool);
     obs_display_add_draw_callback(Obj, DrawFn, *mut c_void);
     obs_display_remove_draw_callback(Obj, DrawFn, *mut c_void);
     obs_render_main_texture();
