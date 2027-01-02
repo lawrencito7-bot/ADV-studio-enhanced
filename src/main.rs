@@ -55,8 +55,5 @@ fn main() {
         std::process::exit(prueba::correr(modo, ruta.into()));
     }
     idioma::usar(if args.iter().any(|a| a == "--english") { true } else { idioma::sistema_en_ingles() });
-    ui::abrir(ui::Opciones {
-        muestra: args.iter().any(|a| a == "--muestra"),
-        colores: args.iter().any(|a| a == "--colores"),
-    });
+    ui::abrir(ui::Opciones { muestra: args.iter().any(|a| a == "--muestra"), colores: args.iter().any(|a| a == "--colores") });
 }

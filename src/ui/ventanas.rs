@@ -157,7 +157,16 @@ impl Vista {
             .border_2()
             .border_color(color.unwrap_or(blanco(0.14)))
             .bg(blanco(0.06))
-            .child(div().h(px(22.)).px_1().truncate().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(color.unwrap_or(blanco(0.85))).child(nombre))
+            .child(
+                div()
+                    .h(px(22.))
+                    .px_1()
+                    .truncate()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(color.unwrap_or(blanco(0.85)))
+                    .child(nombre),
+            )
             .child(div().flex_1().min_h_0().bg(rgb(0x000000)).child(hueco(&self.videos, None, c).size_full()))
             .on_click(move |ev, _, cx| {
                 // Un clic la lleva a Vista previa; dos, al aire.

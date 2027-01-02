@@ -2,9 +2,9 @@
 //! El servidor corre en sus hilos, pero las órdenes se ejecutan en el hilo de la interfaz (el motor no admite otra cosa):
 //! entran en una cola y `Estudio` las atiende en cada latido. El PIN viaja sin cifrar por esa red: no es para internet.
 
-use crate::tf;
-use crate::idioma::t;
 use crate::ffi::{Api, Escala, VideoData};
+use crate::idioma::t;
+use crate::tf;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -28,11 +28,26 @@ pub enum Orden {
     Estado,
     /// El celular está mirando la transmisión: que sigan llegando cuadros.
     Mirar,
-    Escena { i: Option<usize>, efecto: String },
-    Volumen { id: u32, valor: f32 },
-    Mudo { id: u32, si: bool },
-    Verso { acto: String, cita: String },
-    Sugerencia { i: usize, acto: String },
+    Escena {
+        i: Option<usize>,
+        efecto: String,
+    },
+    Volumen {
+        id: u32,
+        valor: f32,
+    },
+    Mudo {
+        id: u32,
+        si: bool,
+    },
+    Verso {
+        acto: String,
+        cita: String,
+    },
+    Sugerencia {
+        i: usize,
+        acto: String,
+    },
     Clip,
     Marca(String),
 }
@@ -261,7 +276,8 @@ fn contestar_json(r: Request, codigo: u16, v: &Value) {
 fn atender(mut r: Request, puerta: &Puerta, tx: &Sender<Pedido>, ultimo: &Ultimo) {
     let (ruta, error) = (r.url().to_string(), |t: &str| json!({ "error": t }));
     if *r.method() == Method::Get && (ruta == "/" || ruta == "/index.html") {
-        return contestar(r, 200, "text/html; charset=utf-8", PAGINA.as_bytes().to_vec());
+        let lengua = if crate::idioma::es_ingles() { r#"lang="en""# } else { r#"lang="es""# };
+        return contestar(r, 200, "text/html; charset=utf-8", PAGINA.replacen(r#"lang="es""#, lengua, 1).into_bytes());
     }
     let ip = r.remote_addr().map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |a| a.ip());
     let pin = r.headers().iter().find(|h| h.field.equiv("X-Pin")).map_or(String::new(), |h| h.value.as_str().to_string());

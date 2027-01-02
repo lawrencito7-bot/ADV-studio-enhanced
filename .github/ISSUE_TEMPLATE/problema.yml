@@ -1,0 +1,18 @@
+name: Problema / Bug
+description: Algo no funciona como debería / Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: "Qué pasó y qué esperabas / What happened and what you expected" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: "Pasos para repetirlo / Steps to reproduce" }
+    validations: { required: true }
+  - type: input
+    attributes: { label: "Versión de ADV Studio y de Windows / ADV Studio and Windows version" }
+    validations: { required: true }
+  - type: textarea
+    attributes:
+      label: "Registro / Log"
+      description: "%APPDATA%\\ADV-Studio-Rust\\registro.txt. Quita antes lo privado / Remove anything private first."
+      render: text

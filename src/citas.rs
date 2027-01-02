@@ -89,7 +89,11 @@ fn numero(t: &[String], i: usize) -> Option<(u32, usize)> {
         return Some((n, i + 1));
     }
     let (mut total, mut j, mut hay) = (0, i, false);
-    if let Some(c) = en(j).and_then(|p| CIENTOS.iter().find(|c| p == c.0 || p.strip_suffix(['s']).is_some_and(|q| q == c.0 || q.strip_suffix('a').is_some_and(|r| format!("{r}o") == c.0)))) {
+    if let Some(c) = en(j).and_then(|p| {
+        CIENTOS.iter().find(|c| {
+            p == c.0 || p.strip_suffix(['s']).is_some_and(|q| q == c.0 || q.strip_suffix('a').is_some_and(|r| format!("{r}o") == c.0))
+        })
+    }) {
         (total, j, hay) = (c.1, j + 1, true);
     }
     // «treinta y dos», y también «diez y seis», «veinte y tres»
@@ -168,7 +172,8 @@ fn una_cita(b: &Biblia, t: &[String], i: usize, n: usize, libro: &str, oido: f32
         }
         None => return None,
     };
-    if !supuesto && es(fin, &HASTA)
+    if !supuesto
+        && es(fin, &HASTA)
         && let Some((h, f)) = numero(t, saltar(t, fin + 1, &DE_VERSO).0).filter(|h| h.0 > desde)
     {
         (hasta, fin) = (Some(h), f);
@@ -279,7 +284,14 @@ mod tests {
 
     #[test]
     fn no_inventa_citas() {
-        for t in ["juan tiene tres hijos", "génesis capítulo uno", "juan tres noventa", "son las ocho y veintiocho", "marcos llegó a las tres", ""] {
+        for t in [
+            "juan tiene tres hijos",
+            "génesis capítulo uno",
+            "juan tres noventa",
+            "son las ocho y veintiocho",
+            "marcos llegó a las tres",
+            "",
+        ] {
             assert!(citas(t).is_empty(), "{t}");
         }
     }

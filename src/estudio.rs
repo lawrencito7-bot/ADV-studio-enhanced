@@ -42,15 +42,43 @@ pub struct Tipo {
 }
 
 pub const TIPOS: [Tipo; 11] = [
-    Tipo { clave: "camera", nombre: "Cámara o capturadora", base: "Cámara", obs: &["dshow_input"], video: true, aparato: Some("video_device_id") },
+    Tipo {
+        clave: "camera",
+        nombre: "Cámara o capturadora",
+        base: "Cámara",
+        obs: &["dshow_input"],
+        video: true,
+        aparato: Some("video_device_id"),
+    },
     Tipo { clave: "screen", nombre: "Pantalla", base: "Pantalla", obs: &["monitor_capture"], video: true, aparato: Some("monitor_id") },
-    Tipo { clave: "window", nombre: "Ventana de un programa", base: "Ventana", obs: &["window_capture"], video: true, aparato: Some("window") },
+    Tipo {
+        clave: "window",
+        nombre: "Ventana de un programa",
+        base: "Ventana",
+        obs: &["window_capture"],
+        video: true,
+        aparato: Some("window"),
+    },
     Tipo { clave: "image", nombre: "Imagen", base: "Imagen", obs: &["image_source"], video: true, aparato: None },
     Tipo { clave: "video", nombre: "Video", base: "Video", obs: &["ffmpeg_source"], video: true, aparato: None },
     Tipo { clave: "stream", nombre: "Stream por red", base: "Stream", obs: &["ffmpeg_source"], video: true, aparato: None },
     Tipo { clave: "text", nombre: "Texto", base: "Texto", obs: TEXTO, video: true, aparato: None },
-    Tipo { clave: "mic", nombre: "Micrófono o consola", base: "Micrófono", obs: &["wasapi_input_capture"], video: false, aparato: Some("device_id") },
-    Tipo { clave: "desktop_audio", nombre: "Audio de la PC", base: "Audio PC", obs: &["wasapi_output_capture"], video: false, aparato: Some("device_id") },
+    Tipo {
+        clave: "mic",
+        nombre: "Micrófono o consola",
+        base: "Micrófono",
+        obs: &["wasapi_input_capture"],
+        video: false,
+        aparato: Some("device_id"),
+    },
+    Tipo {
+        clave: "desktop_audio",
+        nombre: "Audio de la PC",
+        base: "Audio PC",
+        obs: &["wasapi_output_capture"],
+        video: false,
+        aparato: Some("device_id"),
+    },
     Tipo { clave: "wifi", nombre: "Audio por WiFi", base: "WiFi", obs: &[crate::red_audio::TIPO], video: false, aparato: None },
     Tipo { clave: "color", nombre: "Color", base: "Color", obs: &["color_source_v3"], video: true, aparato: None },
 ];
@@ -62,8 +90,7 @@ pub fn tipo(clave: &str) -> Option<&'static Tipo> {
 }
 
 /// Inputs internos del ADV en Python (Biblia, títulos...): aquí se hacen de otra manera.
-const INTERNOS: [&str; 6] =
-    ["Biblia (texto)", "Subtítulos (texto)", "Título (texto)", "Voz (texto)", "Título (fondo)", "Biblia (imagen)"];
+const INTERNOS: [&str; 6] = ["Biblia (texto)", "Subtítulos (texto)", "Título (texto)", "Voz (texto)", "Título (fondo)", "Biblia (imagen)"];
 
 pub struct Entrada {
     pub uid: u32,
@@ -186,6 +213,9 @@ pub struct Overlay {
     puesto: Option<Lugar>,
 }
 
+/// Centro x, centro y, ancho y alto, en píxeles del lienzo.
+pub type Caja = (f32, f32, f32, f32);
+
 /// Cosas de OBS que se sueltan cuando las pantallas ya no las dibujan.
 enum Suelta {
     Fuente(FuenteObs),
@@ -269,8 +299,20 @@ fn lugar_en(pos: &str, pct: f32, lienzo: (f32, f32), medida: (f32, f32), xy: (f3
     let (x, y) = match pos {
         "custom" => (xy.0 * w, xy.1 * h),
         p => (
-            if p.ends_with('l') { m + iw / 2.0 } else if p.ends_with('r') && p != "center" { w - m - iw / 2.0 } else { w / 2.0 },
-            if p.starts_with('t') { m + ih / 2.0 } else if p.starts_with('b') { h - m - ih / 2.0 } else { h / 2.0 },
+            if p.ends_with('l') {
+                m + iw / 2.0
+            } else if p.ends_with('r') && p != "center" {
+                w - m - iw / 2.0
+            } else {
+                w / 2.0
+            },
+            if p.starts_with('t') {
+                m + ih / 2.0
+            } else if p.starts_with('b') {
+                h - m - ih / 2.0
+            } else {
+                h / 2.0
+            },
         ),
     };
     Lugar::Libre { x, y, sx: k, sy: k }
@@ -417,7 +459,10 @@ impl Estudio {
 
     fn crear_entrada(&mut self, t: &'static Tipo, nombre: &str, ajustes: Value) -> Result<u32, String> {
         let nombre = match nombre.trim() {
-            "" => (1..).map(|n| format!("{} {n}", crate::idioma::t(t.base))).find(|n| self.entradas.iter().all(|e| e.nombre != *n)).unwrap_or_default(),
+            "" => (1..)
+                .map(|n| format!("{} {n}", crate::idioma::t(t.base)))
+                .find(|n| self.entradas.iter().all(|e| e.nombre != *n))
+                .unwrap_or_default(),
             n => n.to_string(),
         };
         let canales: Vec<u32> = self.entradas.iter().filter_map(|e| e.obs.as_ref()).map(FuenteObs::canal).collect();
@@ -471,6 +516,21 @@ impl Estudio {
             e.nombre = n.trim().into();
             self.cambio();
         }
+    }
+
+    /// Vuelve a abrir el aparato o la dirección: recupera una cámara que se desconectó.
+    pub fn reconectar(&mut self, uid: u32) {
+        if let Some((m, e)) = self.motor.as_ref().zip(self.entrada(uid))
+            && let Some(o) = &e.obs
+        {
+            m.actualizar(o.fuente, &e.ajustes);
+        }
+        self.avisar(t("Conectando de nuevo"), false);
+    }
+
+    /// Una cámara o dirección de red que todavía no entrega imagen.
+    pub fn sin_senal(&self, e: &Entrada) -> bool {
+        ["camera", "stream"].contains(&e.tipo.clave) && self.motor.is_some() && self.medida(e.uid).0 <= 0.0
     }
 
     pub fn esta_al_aire(&self, uid: u32) -> bool {
@@ -660,7 +720,7 @@ impl Estudio {
     }
 
     /// (centro x, centro y, ancho, alto) de lo que se ve, en píxeles del lienzo.
-    fn caja(&self, i: &Elemento) -> Option<(f32, f32, f32, f32)> {
+    fn caja(&self, i: &Elemento) -> Option<Caja> {
         let ((w, h), (sw, sh)) = (self.lienzo(), self.medida(i.uid));
         (sw > 0.0 && sh > 0.0).then(|| match i.lugar {
             Lugar::Libre { x, y, sx, sy } => (x, y, sw * sx, sh * sy),
@@ -672,23 +732,23 @@ impl Estudio {
     }
 
     /// El recuadro del input elegido: (centro x, centro y, ancho, alto) en píxeles del lienzo.
-    pub fn marco(&self) -> Option<(f32, f32, f32, f32)> {
+    pub fn marco(&self) -> Option<Caja> {
         let s = self.escena(self.previa)?;
         s.items.iter().find(|i| Some(i.uid) == self.elegido && i.visible).and_then(|i| self.caja(i))
     }
 
     /// Si hay una esquina del elegido cerca del punto: su lugar y su recuadro de ahora, y qué esquina es.
-    pub fn esquina(&self, x: f32, y: f32, margen: f32) -> Option<(Lugar, (f32, f32, f32, f32), (f32, f32))> {
+    pub fn esquina(&self, x: f32, y: f32, margen: f32) -> Option<(Lugar, Caja, (f32, f32))> {
         let caja = self.marco()?;
         let i = self.escena(self.previa)?.items.iter().find(|i| Some(i.uid) == self.elegido && !i.bloqueado)?;
-        let lado = [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)].into_iter().find(|(a, b)| {
-            (caja.0 + a * caja.2 / 2. - x).abs() <= margen && (caja.1 + b * caja.3 / 2. - y).abs() <= margen
-        })?;
+        let lado = [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)]
+            .into_iter()
+            .find(|(a, b)| (caja.0 + a * caja.2 / 2. - x).abs() <= margen && (caja.1 + b * caja.3 / 2. - y).abs() <= margen)?;
         Some((i.lugar, caja, lado))
     }
 
     /// Lleva una esquina a un punto sin deformar; la esquina contraria no se mueve.
-    pub fn estirar(&mut self, lugar: Lugar, (cx, cy, w, h): (f32, f32, f32, f32), (a, b): (f32, f32), (x, y): (f32, f32)) {
+    pub fn estirar(&mut self, lugar: Lugar, (cx, cy, w, h): Caja, (a, b): (f32, f32), (x, y): (f32, f32)) {
         let Some(uid) = self.elegido else { return };
         let fija = (cx - a * w / 2., cy - b * h / 2.);
         let k = ((x - fija.0) * a / w).max((y - fija.1) * b / h).max(24. / w);
@@ -704,9 +764,11 @@ impl Estudio {
     /// Elige el input de más arriba bajo un punto de la Vista previa (en píxeles del lienzo).
     pub fn tocar(&mut self, x: f32, y: f32) -> bool {
         let hay = self.escena(self.previa).and_then(|s| {
-            s.items.iter().rev().filter(|i| i.visible && !i.bloqueado).find(|i| {
-                self.caja(i).is_some_and(|(cx, cy, w, h)| (x - cx).abs() <= w / 2.0 && (y - cy).abs() <= h / 2.0)
-            })
+            s.items
+                .iter()
+                .rev()
+                .filter(|i| i.visible && !i.bloqueado)
+                .find(|i| self.caja(i).is_some_and(|(cx, cy, w, h)| (x - cx).abs() <= w / 2.0 && (y - cy).abs() <= h / 2.0))
         });
         self.elegido = hay.map(|i| i.uid);
         self.elegido.is_some()
@@ -1178,8 +1240,16 @@ impl Estudio {
 
     /// Llena el programa con contenido de muestra (solo sin motor).
     pub fn de_muestra(&mut self) {
-        for (t, n) in [("camera", "Cámara central"), ("camera", "Cámara lateral"), ("image", "Logo"), ("video", "Video de anuncios"),
-                       ("text", "Letras"), ("mic", "Púlpito"), ("mic", "Alabanza"), ("desktop_audio", "Audio PC")] {
+        for (t, n) in [
+            ("camera", "Cámara central"),
+            ("camera", "Cámara lateral"),
+            ("image", "Logo"),
+            ("video", "Video de anuncios"),
+            ("text", "Letras"),
+            ("mic", "Púlpito"),
+            ("mic", "Alabanza"),
+            ("desktop_audio", "Audio PC"),
+        ] {
             if let Some(t) = tipo(t) {
                 self.agregar(t, n, json!({}));
             }
@@ -1197,9 +1267,22 @@ impl Estudio {
         self.alternar_overlay(0);
         self.asignar_overlay(2, Contenido::Entrada(u[4]));
         self.elegido = Some(u[0]);
-        self.biblia = Some(Biblia { libros: (1..=6).map(|l| (tf!("Libro {}", l), (1..=12).map(|c| (c, (1..=14).map(|v| {
+        self.biblia = Some(Biblia {
+            libros: (1..=6)
+                .map(|l| {
+                    (
+                        tf!("Libro {}", l),
+                        (1..=12)
+                            .map(|c| {
+                                (c, (1..=14).map(|v| {
             (v, tf!("Texto de muestra del capítulo {}, versículo {}. Aquí aparece el pasaje de la Biblia que cargues.", c, v))
-        }).collect())).collect())).collect() });
+        }).collect())
+                            })
+                            .collect(),
+                    )
+                })
+                .collect(),
+        });
         if let Some(d) = &mut self.demo {
             d.desde = Some(Instant::now());
         }

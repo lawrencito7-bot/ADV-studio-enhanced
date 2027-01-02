@@ -47,7 +47,8 @@ pub fn grabar(carpeta: &Path) -> Result<String, String> {
     let (version, faltan) = e.motor.as_ref().map(|m| (m.version.clone(), m.sin_cargar.join(", "))).unwrap_or_default();
     let aparatos: Vec<_> = estudio::TIPOS.iter().flat_map(|t| e.aparatos(t)).map(|a| a.nombre).collect();
     colores(&mut e);
-    let wifi = tipo("wifi").and_then(|t| e.agregar(t, "Consola", estudio::ajustes_de(t, "6980"))).ok_or("no se pudo abrir el audio por WiFi")?;
+    let wifi =
+        tipo("wifi").and_then(|t| e.agregar(t, "Consola", estudio::ajustes_de(t, "6980"))).ok_or("no se pudo abrir el audio por WiFi")?;
     let naranja = e.entradas[1].uid;
     let filtros = (e.filtros_posibles(naranja), e.filtros_posibles(wifi));
     // Una corrección de color que no cambia nada, puesta y ajustada como lo hace la interfaz.

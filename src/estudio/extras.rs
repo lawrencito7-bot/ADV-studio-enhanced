@@ -78,9 +78,10 @@ impl Estudio {
             p("Resolución", lista(30)),
             p("Color clave", C::Color { alfa: false }),
             p("Archivo", C::Ruta { carpeta: false }),
-            p("Opciones avanzadas", C::Grupo(vec![p("Texto", C::Texto { clave: false }), p("Reiniciar", C::Boton)])),
+            p("Opciones avanzadas", C::Grupo(vec![p("Texto", C::Texto { clave: false, renglones: true }), p("Reiniciar", C::Boton)])),
         ];
-        let base = json!({"Activar": true, "Similitud": 400, "Opacidad": 0.8, "Tipo de color": 1, "Resolución": 2, "Color clave": 0xFF00_FF00u32});
+        let base =
+            json!({"Activar": true, "Similitud": 400, "Opacidad": 0.8, "Tipo de color": 1, "Resolución": 2, "Color clave": 0xFF00_FF00u32});
         let puestos = match o {
             Objetivo::Input(u) => self.entrada(u).map(|e| &e.ajustes),
             Objetivo::Filtro(u, n) => self.entrada(u).and_then(|e| e.filtros.get(n)).map(|f| &f.ajustes),
@@ -125,9 +126,13 @@ impl Estudio {
     pub fn filtros_posibles(&self, uid: u32) -> Vec<(String, String)> {
         let Some(e) = self.entrada(uid) else { return Vec::new() };
         let Some(m) = &self.motor else {
-            return [("chroma_key_filter_v2", "Clave cromática"), ("color_filter_v2", "Corrección de color"), ("crop_filter", "Recortar/Agregar margen")]
-                .map(|(a, b)| (a.into(), b.into()))
-                .into();
+            return [
+                ("chroma_key_filter_v2", "Clave cromática"),
+                ("color_filter_v2", "Corrección de color"),
+                ("crop_filter", "Recortar/Agregar margen"),
+            ]
+            .map(|(a, b)| (a.into(), b.into()))
+            .into();
         };
         let mut v = if e.tipo.video { m.filtros(true) } else { Vec::new() };
         if e.con_audio {
@@ -561,7 +566,7 @@ impl Estudio {
     /// Hace lo que pidió el celular y devuelve cómo quedó todo.
     fn ordenar(&mut self, o: Orden) -> Result<Value, String> {
         // Si la acción dejó un problema en la barra, ese es el error para el celular.
-        let previo = std::mem::replace(&mut self.mensaje, (String::new(), false));
+        let previo = std::mem::take(&mut self.mensaje);
         let canal = |e: &Self, id| e.entrada(id).filter(|e| e.audio).map(|e| e.uid).ok_or(t("Ese audio ya no existe").to_string());
         match o {
             Orden::Estado => {}
@@ -616,10 +621,15 @@ impl Estudio {
     fn estado(&self) -> Value {
         let p = self.pasaje.as_ref();
         let corto = |t: &str| if t.chars().count() > 160 { t.chars().take(157).chain("...".chars()).collect() } else { t.to_string() };
-        let escenas = self.escenas.iter().map(|s| json!({"name": s.nombre, "live": self.en_vivo == Some(s.uid), "preview": self.previa == Some(s.uid)}));
-        let audio = self.entradas.iter().filter(|e| e.audio).map(|e| {
-            json!({"id": e.uid, "name": e.nombre, "vol": (crate::audio::vol_a_pos(e.vol) * 100.).round(), "muted": e.mudo})
-        });
+        let escenas = self
+            .escenas
+            .iter()
+            .map(|s| json!({"name": s.nombre, "live": self.en_vivo == Some(s.uid), "preview": self.previa == Some(s.uid)}));
+        let audio = self
+            .entradas
+            .iter()
+            .filter(|e| e.audio)
+            .map(|e| json!({"id": e.uid, "name": e.nombre, "vol": (crate::audio::vol_a_pos(e.vol) * 100.).round(), "muted": e.mudo}));
         let citas = self.voz.sugerencias.citas.iter().map(|c| json!({"ref": c.pasaje.cita(), "text": corto(&c.pasaje.texto)}));
         let momentos = self.momentos.lista.iter().rev().take(30).map(|m| json!({"at": crate::momentos::corto(m.cuando), "text": m.texto}));
         json!({

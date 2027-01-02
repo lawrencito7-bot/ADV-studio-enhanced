@@ -123,7 +123,15 @@ impl Lista {
     pub fn subir(&mut self, i: usize) {
         if i > 0 && i < self.archivos.len() {
             self.archivos.swap(i, i - 1);
-            self.actual = self.actual.map(|a| if a == i { i - 1 } else if a == i - 1 { i } else { a });
+            self.actual = self.actual.map(|a| {
+                if a == i {
+                    i - 1
+                } else if a == i - 1 {
+                    i
+                } else {
+                    a
+                }
+            });
         }
     }
 }
@@ -132,7 +140,8 @@ impl Lista {
 mod tests {
     use super::*;
 
-    const SRT: &str = "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hola</i>\r\na todos\r\n\r\n2\r\n00:01:00,5 --> 00:01:02,000\r\nSegundo\r\n\r\nbasura";
+    const SRT: &str =
+        "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hola</i>\r\na todos\r\n\r\n2\r\n00:01:00,5 --> 00:01:02,000\r\nSegundo\r\n\r\nbasura";
 
     #[test]
     fn lee_el_srt_y_sabe_que_toca() {

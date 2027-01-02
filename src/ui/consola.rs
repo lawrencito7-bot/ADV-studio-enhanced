@@ -2,7 +2,10 @@
 
 use super::hojas::{fila, opcion};
 use super::*;
-use crate::xair::{BANDAS, BUSES, Banda, CANALES, Conexion, Consola, PRINCIPAL, Valor, banda, bus, canal, corte_a_x, envio, hz_a_x, preguntas_eq, solo, x_a_corte, x_a_hz};
+use crate::xair::{
+    BANDAS, BUSES, Banda, CANALES, Conexion, Consola, PRINCIPAL, Valor, banda, bus, canal, corte_a_x, envio, hz_a_x, preguntas_eq, solo,
+    x_a_corte, x_a_hz,
+};
 use gpui::PathBuilder;
 use std::sync::atomic::Ordering;
 
@@ -29,19 +32,23 @@ impl Mesa {
 }
 
 const DB: f32 = 18.;
-pub(super) const TIPOS: [(i32, &str); 6] = [(0, "Corte bajo"), (1, "Repisa baja"), (2, "Campana"), (3, "Campana suave"), (4, "Repisa alta"), (5, "Corte alto")];
+pub(super) const TIPOS: [(i32, &str); 6] =
+    [(0, "Corte bajo"), (1, "Repisa baja"), (2, "Campana"), (3, "Campana suave"), (4, "Repisa alta"), (5, "Corte alto")];
 
 /// Nivel del fader de la consola en dB, como lo escribe ella.
 fn db(f: f32) -> String {
     if f <= 0. {
         return "-inf".into();
     }
-    format!("{:+.1}", match f {
-        f if f < 0.0625 => f * 480. - 90.,
-        f if f < 0.25 => f * 160. - 70.,
-        f if f < 0.5 => f * 80. - 50.,
-        f => f * 40. - 30.,
-    })
+    format!(
+        "{:+.1}",
+        match f {
+            f if f < 0.0625 => f * 480. - 90.,
+            f if f < 0.25 => f * 160. - 70.,
+            f if f < 0.5 => f * 80. - 50.,
+            f => f * 40. - 30.,
+        }
+    )
 }
 
 fn hercios(f: f32) -> String {
@@ -83,9 +90,11 @@ impl Ventana {
         let arriba = fila()
             .child(div().w(px(170.)).child(self.campos.ip.clone()))
             .child(boton("conectar", Tono::Claro).child(t("Conectar")).on_click(cx.listener(|v, _, _, cx| v.conectar_consola(cx))))
-            .child(boton("buscar-consola", Tono::Vidrio).child(if self.mesa.buscando { t("Buscando") } else { t("Buscar en la red") }).on_click(
-                cx.listener(|v, _, _, cx| v.buscar_consolas(cx)),
-            ))
+            .child(
+                boton("buscar-consola", Tono::Vidrio)
+                    .child(if self.mesa.buscando { t("Buscando") } else { t("Buscar en la red") })
+                    .on_click(cx.listener(|v, _, _, cx| v.buscar_consolas(cx))),
+            )
             .children(self.mesa.hallazgos.iter().enumerate().map(|(i, (ip, n))| {
                 let ip = ip.clone();
                 boton(("hallazgo", i), Tono::Vidrio).child(format!("{n}  {ip}")).on_click(cx.listener(move |v, _, _, cx| {
@@ -100,15 +109,22 @@ impl Ventana {
                 Some(n) => d.child(self.ecualizador(c, n, cx)),
                 None => d.child(self.faders(c, cx)),
             },
-            _ => d.child(div().text_color(gris()).max_w(px(560.)).child(t("Maneja tu Behringer X Air desde aquí. La consola y esta computadora tienen que estar en la misma red."))),
+            _ => d.child(
+                div()
+                    .text_color(gris())
+                    .max_w(px(560.))
+                    .child(t("Maneja tu Behringer X Air desde aquí. La consola y esta computadora tienen que estar en la misma red.")),
+            ),
         }
     }
 
     /// Un fader de la consola con su Mute.
-    fn tira(&self, c: &Consola, id: usize, nombre: String, dir: String, mute: Option<String>, abrir: Option<usize>, cx: &mut Cx) -> Div {
+    fn tira(&self, c: &Consola, id: usize, nombre: String, dir: String, mute: String, cx: &mut Cx) -> Div {
+        // Los canales llevan ecualizador; las salidas, no.
+        let abrir = (1..=CANALES).contains(&id).then_some(id);
         let x = c.numero(&dir);
         let (v, d2) = (x.unwrap_or(0.), dir.clone());
-        let apagado = mute.as_ref().is_some_and(|m| c.numero(m).is_some_and(|v| v < 0.5));
+        let apagado = c.numero(&mute).is_some_and(|v| v < 0.5);
         let p = Pista::Libre(0x4000 + id as u64);
         let mover: AlArrastrar = Rc::new(move |w, _, cx| {
             let (Some(b), Some(c)) = (w.pistas.borrow().get(&p).copied(), &w.e.consola) else { return };
@@ -126,7 +142,16 @@ impl Ventana {
             .gap_1()
             .p(px(5.))
             .when(x.is_none(), |d| d.opacity(0.4))
-            .child(div().w_full().h(px(36.)).overflow_hidden().text_center().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(nombre))
+            .child(
+                div()
+                    .w_full()
+                    .h(px(36.))
+                    .overflow_hidden()
+                    .text_center()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(nombre),
+            )
             .child(
                 div()
                     .id(("tira-fader", id))
@@ -136,58 +161,79 @@ impl Ventana {
                     .w(px(40.))
                     .relative()
                     .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, cx.listener(move |v, e, _, cx| {
-                        v.al_arrastrar = Some(mover.clone());
-                        v.agarrar(p, e, cx);
-                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |v, e, _, cx| {
+                            v.al_arrastrar = Some(mover.clone());
+                            v.agarrar(p, e, cx);
+                        }),
+                    )
                     .child(self.marcar_pista(p).absolute().size_full())
                     .child(div().absolute().left(px(18.)).w(px(4.)).h_full().rounded(px(2.)).bg(blanco(0.25)))
                     .child(div().absolute().left(px(10.)).top(gpui::relative(0.25)).w(px(20.)).h(px(1.)).bg(blanco(0.5))) // 0 dB
-                    .child(div().absolute().left(px(8.)).top(gpui::relative(1. - v)).mt(px(-9.)).w(px(24.)).h(px(18.)).rounded(px(6.)).bg(blanco(1.))),
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(8.))
+                            .top(gpui::relative(1. - v))
+                            .mt(px(-9.))
+                            .w(px(24.))
+                            .h(px(18.))
+                            .rounded(px(6.))
+                            .bg(blanco(1.)),
+                    ),
             )
             .child(rotulo(db(v)))
             .children(abrir.map(|n| {
-                boton(("tira-eq", id), Tono::Vidrio).w_full().h(px(28.)).px_0().text_size(px(11.)).child("EQ").on_click(cx.listener(move |v, _, _, cx| {
-                    v.mesa.eq = Some(n);
-                    if let Some(c) = &v.e.consola {
-                        c.preguntar(&preguntas_eq(n));
-                    }
-                    cx.notify();
-                }))
-            }))
-            .children(mute.map(|m| {
-                boton(("tira-mute", id), if apagado { Tono::Rojo } else { Tono::Vidrio }).w_full().h(px(28.)).px_0().text_size(px(11.)).child("Mute").on_click(
-                    cx.listener(move |v, _, _, cx| {
+                boton(("tira-eq", id), Tono::Vidrio).w_full().h(px(28.)).px_0().text_size(px(11.)).child("EQ").on_click(cx.listener(
+                    move |v, _, _, cx| {
+                        v.mesa.eq = Some(n);
                         if let Some(c) = &v.e.consola {
-                            c.poner(&m, Valor::Entero(i32::from(apagado)));
+                            c.preguntar(&preguntas_eq(n));
                         }
                         cx.notify();
-                    }),
-                )
+                    },
+                ))
             }))
+            .child(
+                boton(("tira-mute", id), if apagado { Tono::Rojo } else { Tono::Vidrio })
+                    .w_full()
+                    .h(px(28.))
+                    .px_0()
+                    .text_size(px(11.))
+                    .child("Mute")
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        if let Some(c) = &v.e.consola {
+                            c.poner(&mute, Valor::Entero(i32::from(apagado)));
+                        }
+                        cx.notify();
+                    })),
+            )
     }
 
     fn faders(&self, c: &Consola, cx: &mut Cx) -> Div {
         let b = self.mesa.bus;
         let nombre_bus = |n: usize| c.nombre(&bus(n, "config/name")).unwrap_or_else(|| tf!("Bus {}", n));
         let pestanas = fila().gap_1().children((0..=BUSES).map(|n| {
-            opcion(("bus", n), if n == 0 { t("Principal").to_string() } else { nombre_bus(n) }, n == b).h(px(28.)).on_click(cx.listener(move |v, _, _, cx| {
-                v.mesa.bus = n;
-                cx.notify();
-            }))
+            opcion(("bus", n), if n == 0 { t("Principal").to_string() } else { nombre_bus(n) }, n == b).h(px(28.)).on_click(cx.listener(
+                move |v, _, _, cx| {
+                    v.mesa.bus = n;
+                    cx.notify();
+                },
+            ))
         }));
         let canales: Vec<_> = (1..=CANALES)
             .map(|n| {
                 let nombre = c.nombre(&canal(n, "config/name")).map_or(format!("{n}"), |x| format!("{n} {x}"));
                 // En un bus se mueve cuánto manda cada canal; el Mute siempre es el del canal.
                 let dir = if b == 0 { canal(n, "mix/fader") } else { envio(n, b) };
-                self.tira(c, n, nombre, dir, Some(canal(n, "mix/on")), Some(n), cx)
+                self.tira(c, n, nombre, dir, canal(n, "mix/on"), cx)
             })
             .collect();
         let salida = if b == 0 {
-            self.tira(c, 90, t("Principal").into(), format!("{PRINCIPAL}/fader"), Some(format!("{PRINCIPAL}/on")), None, cx)
+            self.tira(c, 90, t("Principal").into(), format!("{PRINCIPAL}/fader"), format!("{PRINCIPAL}/on"), cx)
         } else {
-            self.tira(c, 90 + b, nombre_bus(b), bus(b, "mix/fader"), Some(bus(b, "mix/on")), None, cx)
+            self.tira(c, 90 + b, nombre_bus(b), bus(b, "mix/fader"), bus(b, "mix/on"), cx)
         };
         div().flex_1().min_h(px(260.)).flex().flex_col().gap_2().child(pestanas).child(
             div()
@@ -235,7 +281,8 @@ impl Ventana {
             .child(interruptor("eq-si", t("Ecualizador"), canal(n, "eq/on"), encendido, cx))
             .child(interruptor("hp-si", t("Corte de graves"), canal(n, "preamp/hpon"), graves, cx))
             .child(interruptor("eq-solo", "Solo", solo(n), en_solo, cx));
-        let puntos: Vec<(f32, f32)> = graves.then(|| (hz_a_x(corte), 0.5)).into_iter().chain(bandas.iter().map(|(_, b)| (hz_a_x(b.hz), altura(b)))).collect();
+        let puntos: Vec<(f32, f32)> =
+            graves.then(|| (hz_a_x(corte), 0.5)).into_iter().chain(bandas.iter().map(|(_, b)| (hz_a_x(b.hz), altura(b)))).collect();
         let (b2, encendido2) = (bandas.iter().map(|b| b.1).collect::<Vec<_>>(), encendido);
         let curva = canvas(
             |_, _, _| (),
@@ -280,10 +327,13 @@ impl Ventana {
             .bg(rgb(0x000000))
             .overflow_hidden()
             .cursor_pointer()
-            .on_mouse_down(MouseButton::Left, cx.listener(|v, e: &MouseDownEvent, _, cx| {
-                v.mesa.agarrada = None;
-                v.agarrar(Pista::Curva, e, cx);
-            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|v, e: &MouseDownEvent, _, cx| {
+                    v.mesa.agarrada = None;
+                    v.agarrar(Pista::Curva, e, cx);
+                }),
+            )
             .child(self.marcar_pista(Pista::Curva).absolute().size_full())
             .child(curva.size_full());
         let detalle = bandas.iter().map(|(i, b)| {
@@ -295,14 +345,21 @@ impl Ventana {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(tf!("Banda {}  ·  {}  ·  {} dB", i, hercios(b.hz), format!("{:+.1}", b.db))))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(tf!(
+                    "Banda {}  ·  {}  ·  {} dB",
+                    i,
+                    hercios(b.hz),
+                    format!("{:+.1}", b.db)
+                )))
                 .child(fila().gap_1().children(TIPOS.map(|(k, x)| {
-                    opcion(("tipo-banda", i * 10 + k as usize), t(x), b.tipo == k).h(px(24.)).px_2().text_size(px(11.)).on_click(cx.listener(move |v, _, _, cx| {
-                        if let Some(c) = &v.e.consola {
-                            c.poner(&banda(n, i, "type"), Valor::Entero(k));
-                        }
-                        cx.notify();
-                    }))
+                    opcion(("tipo-banda", i * 10 + k as usize), t(x), b.tipo == k).h(px(24.)).px_2().text_size(px(11.)).on_click(
+                        cx.listener(move |v, _, _, cx| {
+                            if let Some(c) = &v.e.consola {
+                                c.poner(&banda(n, i, "type"), Valor::Entero(k));
+                            }
+                            cx.notify();
+                        }),
+                    )
                 })))
                 .child(div().flex().items_center().gap_2().child(rotulo(t("Ancho"))).child(self.deslizador(
                     &format!("q-{i}"),

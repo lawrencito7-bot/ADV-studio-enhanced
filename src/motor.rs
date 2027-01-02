@@ -1,11 +1,11 @@
 //! El motor de OBS visto desde el programa: arranque, fuentes, En vivo, transiciones y grabación.
 //! Todo se llama desde el hilo de la interfaz; solo los dibujos (`pantalla.rs`) corren en el hilo gráfico de libobs.
 
-use crate::tf;
-use crate::idioma::t;
 use crate::audio::Medidor;
 use crate::config::Config;
 use crate::ffi::{Api, AudioInfo, CallData, Obj, Vec2, VideoInfo};
+use crate::idioma::t;
+use crate::tf;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::ffi::{CStr, CString, c_char, c_int};
@@ -644,8 +644,7 @@ impl Motor {
             }
             if self.audios[bus].is_null() {
                 let d = Datos::nuevo(a, &json!({"bitrate": c.audio_kbps}));
-                self.audios[bus] =
-                    (a.obs_audio_encoder_create)(c"ffmpeg_aac".as_ptr(), c"adv_audio".as_ptr(), d.1, bus, null_mut());
+                self.audios[bus] = (a.obs_audio_encoder_create)(c"ffmpeg_aac".as_ptr(), c"adv_audio".as_ptr(), d.1, bus, null_mut());
             }
             if self.video.is_null() || self.audios[bus].is_null() {
                 self.soltar_codificadores();
@@ -716,11 +715,7 @@ impl Motor {
         let bus = self.bus("rec_bus");
         self.codificar(bus)?;
         let r = self.arrancar("mp4_output", "adv_rec", &json!({"path": ruta.to_string_lossy()}), bus, null_mut(), ruta);
-        self.grabacion = r.map_err(|e| {
-            self.soltar_codificadores();
-            e
-        })?
-        .into();
+        self.grabacion = r.inspect_err(|_| self.soltar_codificadores())?.into();
         Ok(())
     }
 
@@ -733,14 +728,9 @@ impl Motor {
         let bus = self.bus("stream_bus");
         self.codificar(bus)?;
         let d = Datos::nuevo(self.api, &json!({"server": url, "key": clave}));
-        let servicio =
-            unsafe { (self.api.obs_service_create)(c"rtmp_custom".as_ptr(), c"adv_service".as_ptr(), d.1, null_mut()) };
+        let servicio = unsafe { (self.api.obs_service_create)(c"rtmp_custom".as_ptr(), c"adv_service".as_ptr(), d.1, null_mut()) };
         let r = self.arrancar(tipo, "adv_stream", &json!({}), bus, servicio, PathBuf::new());
-        self.transmision = r.map_err(|e| {
-            self.soltar_codificadores();
-            e
-        })?
-        .into();
+        self.transmision = r.inspect_err(|_| self.soltar_codificadores())?.into();
         Ok(())
     }
 
@@ -759,10 +749,7 @@ impl Motor {
         let ajustes = json!({"directory": carpeta.to_string_lossy().replace('\\', "/"), "format": "clip-%CCYY-%MM-%DD_%hh-%mm-%ss",
                              "extension": "mp4", "allow_spaces": true, "max_time_sec": segundos, "max_size_mb": mb});
         let r = self.arrancar("replay_buffer", "adv_clips", &ajustes, bus, null_mut(), PathBuf::new());
-        self.repeticion = Some(r.map_err(|e| {
-            self.soltar_codificadores();
-            e
-        })?);
+        self.repeticion = Some(r.inspect_err(|_| self.soltar_codificadores())?);
         Ok(())
     }
 
@@ -898,9 +885,7 @@ impl Motor {
         if let Some((ruta, r)) = self.terminada(Cual::Grabacion) {
             return Some(match r {
                 Ok(()) => Aviso::Guardada(ruta),
-                Err(e) if e.is_empty() => {
-                    Aviso::GrabacionCortada(tf!("La grabación se cortó. Revisa el archivo {}", ruta.display()))
-                }
+                Err(e) if e.is_empty() => Aviso::GrabacionCortada(tf!("La grabación se cortó. Revisa el archivo {}", ruta.display())),
                 Err(e) => Aviso::GrabacionCortada(tf!("La grabación se cortó: {}", e)),
             });
         }

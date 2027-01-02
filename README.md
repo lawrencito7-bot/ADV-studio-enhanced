@@ -1,41 +1,76 @@
-# ADV Studio en Rust
+<p align="center"><img src="assets/logo_icono.png" width="104" alt="ADV Studio"></p>
+<h1 align="center">ADV Studio</h1>
+<p align="center">
+  Live production for churches and community events, in Rust.<br>
+  Scenes, audio, on-screen Bible verses, clips and streaming in one window.
+</p>
+<p align="center">
+  <a href="README.es.md">Español</a> ·
+  <a href="docs/guide.md">User guide</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="LICENSE">GPL v3</a>
+</p>
 
-ADV Studio reescrito en Rust, con interfaz en [GPUI](https://gpui.rs) y el motor de OBS (libobs 33), el mismo que usa la versión en Python.
+![Production screen](docs/img/production.jpg)
 
-Basado en [ADV-studio](https://github.com/aamiso/ADV-studio) de aamiso. Licencia GPL v3.
+A volunteer should be able to run the Sunday stream without learning a broadcast suite first. ADV Studio puts everything a service needs on one screen, built with [GPUI](https://gpui.rs) on top of libobs 33, the engine inside OBS. You don't need OBS installed.
 
-## Estado: en desarrollo
+## What it does
 
-Ya está:
+**Production**
+- Preview and Program, scenes with several inputs, drag and resize on the picture, five transitions and eight overlays.
+- Cameras, capture cards, screens, windows, images, videos, text, and SRT, RTSP, RTMP or HLS sources, with every OBS filter.
+- Record to MP4 and stream to YouTube, Facebook or any RTMP or SRT server.
+- Multiview with up to 16 tiles, and a clean full-screen output for the projector.
 
-- Producción: escenas con varios inputs, miniaturas, Vista previa y En vivo, cinco transiciones, 8 overlays, títulos y línea de tiempo de los videos.
-- Inputs: cámaras, pantallas, imágenes, videos, streams por red, textos, micrófonos y audio de la PC.
-- Audio: faders, medidores, Mute, Solo, Mono y mezclas Master, A y B.
-- Biblia: desde un archivo JSON, TXT o el ZIP de BibleAquifer, en franja o a pantalla completa.
-- Grabar en MP4 y transmitir por RTMP o SRT.
+**Moments**
+- Press one button and the last 30 seconds become a clip, even while you stream.
+- Scene changes, verses and titles are noted on their own. When you finish, the chapters are already inside the MP4 and ready to paste into YouTube.
 
-La primera vez copia los ajustes, inputs y escenas del ADV Studio en Python, sin modificar los de él. Lo suyo queda en `%APPDATA%\ADV-Studio-Rust`.
+**Bible and text**
+- Load your own Bible and put verses on air in three designs you can restyle. Long passages turn their own pages.
+- Speech recognition listens to the sermon and suggests the verse being quoted. It runs on your computer and works offline (Spanish for now).
+- Titles, `.srt` subtitles and live captions.
 
-Falta: detección de voz, consola X Air, audio por WiFi (VBAN), control remoto, Multiview, subtítulos, lista de reproducción, editor de filtros, diseños de versículos, actualizaciones e instalador.
+**Audio**
+- Mixer with faders, mute, solo, mono and three mixes, so the stream can sound different from the recording.
+- Noise reduction, gate, compressor, limiter, equalizer, delay, and music that lowers itself when someone talks.
+- Audio over the network (VBAN), and full control of Behringer X Air mixers, with a draggable equalizer.
 
-## Archivos
+**From your phone**
+- Scan a QR code to switch scenes, move faders, show verses, save clips and watch what's on air. No app to install.
 
-| Archivo | Qué hace |
-|---|---|
-| `src/ffi.rs` | Las funciones de `obs.dll` |
-| `src/motor.rs` | El motor: fuentes, escenas, overlays, grabar y transmitir |
-| `src/audio.rs` | Medidores y curva de los faders |
-| `src/pantalla.rs` | Las ventanas donde OBS dibuja el video |
-| `src/estudio.rs` | El estado del programa y lo que se guarda |
-| `src/config.rs` | El archivo de configuración |
-| `src/biblia.rs` | Lectura y búsqueda en la Biblia |
-| `src/ui.rs`, `src/ui/` | La interfaz |
-| `src/campo.rs` | Campo de texto, basado en un ejemplo de GPUI (Apache 2.0) |
+English and Spanish interface.
 
-## Probar
+## Install
 
-En Windows, GitHub Actions arma el programa y lo deja para descargar como `ADV-Studio-Rust`.
+Windows 10 or 11, 64-bit.
 
-- `ADV-Studio.exe --colores` abre con dos colores, sin cámara.
-- `ADV-Studio.exe --prueba video.mp4` graba seis segundos sin ventana.
-- `cargo run -- --muestra` abre la interfaz con contenido de muestra y sin video, también en Linux.
+There is no published release of the Rust version yet. Every commit is built and tested on Windows: open the latest run in [Actions](../../actions), download `instalador` and run `ADV-Studio-Rust-Setup.exe`, or download `ADV-Studio-Rust` for a portable copy.
+
+If you used the Python version, your inputs, scenes and settings are copied the first time. The old files are never modified.
+
+## Build it
+
+You need [Rust](https://rustup.rs) (stable) and Python 3, used only to put the engine next to the program.
+
+```powershell
+cargo build --release
+pip download --no-deps --require-hashes --only-binary=:all: -d motor -r tools/motor.txt
+python tools/armar.py target/release/adv-studio.exe motor dist/ADV-Studio-Rust
+dist\ADV-Studio-Rust\ADV-Studio.exe
+```
+
+To work on the interface you don't need Windows or cameras: `cargo run -- --muestra` opens it with sample content, on Linux too.
+
+## How it is tested
+
+Besides the unit tests, every commit starts the real program on Windows. It records a video and checks the pixels, the sound and the chapters; plays a voice quoting a verse and waits for the suggestion; drives the window from the phone API; installs the installer. See [`tools/probar_windows.py`](tools/probar_windows.py).
+
+Not covered by those tests, because they need the hardware: physical cameras, graphics-card encoders, and a real X Air mixer.
+
+## Credits
+
+Based on [ADV-studio](https://github.com/aamiso/ADV-studio) by aamiso. Video by [OBS](https://obsproject.com) (GPL v2+), packaged by [pylibobs](https://github.com/jonata/pylibobs). Speech by [Vosk](https://alphacephei.com/vosk/) (Apache 2.0). Interface by [GPUI](https://gpui.rs) (Apache 2.0).
+
+Licensed under the [GNU GPL v3](LICENSE).

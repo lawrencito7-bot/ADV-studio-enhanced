@@ -423,3 +423,8 @@ Detener grabación	Stop recording
 En la consola o en la otra PC escribe esta dirección: {}   Puerto: {}	On the mixer or the other PC, enter this address: {}   Port: {}
 Recibiendo audio de {}	Receiving audio from {}
 Todavía no llega audio	No audio yet
+Otro renglón	New line
+Para esperar a que se conecten contigo: srt://0.0.0.0:9000?mode=listener	To wait for someone to connect to you: srt://0.0.0.0:9000?mode=listener
+Volver a conectar	Reconnect
+Conectando de nuevo	Reconnecting
+sin señal	no signal

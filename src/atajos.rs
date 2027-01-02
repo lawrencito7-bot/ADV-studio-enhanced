@@ -68,7 +68,10 @@ mod tests {
     #[test]
     fn las_teclas_se_escriben_y_se_encuentran() {
         let k = |t: &'static str| escrita(&Keystroke::parse(t).unwrap()).unwrap();
-        assert_eq!((k("ctrl-r"), k("enter"), k("space"), k("ctrl-shift-f5")), ("Ctrl+R".into(), "Return".into(), "Space".into(), "Ctrl+Shift+F5".into()));
+        assert_eq!(
+            (k("ctrl-r"), k("enter"), k("space"), k("ctrl-shift-f5")),
+            ("Ctrl+R".into(), "Return".into(), "Space".into(), "Ctrl+Shift+F5".into())
+        );
         let v = Value::Null;
         assert_eq!((accion(&v, "Ctrl+R"), accion(&v, "Ctrl+Right"), accion(&v, "Q")), (Some("record"), Some("playlist_next"), None));
     }

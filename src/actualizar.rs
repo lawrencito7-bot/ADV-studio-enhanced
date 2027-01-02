@@ -1,9 +1,9 @@
 //! Actualizaciones desde GitHub. Solo se acepta el instalador de este repositorio, por https, y si su contenido coincide
 //! con la huella SHA-256 que publica GitHub. Si algo no cuadra no se instala nada.
 
-use crate::tf;
 use crate::idioma::t;
 use crate::red::bajar;
+use crate::tf;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -64,7 +64,7 @@ pub fn descargar(v: &Version, avance: impl FnMut(f32) -> bool) -> Result<PathBuf
 /// Abre el instalador en silencio; al terminar vuelve a abrir ADV Studio. Hay que cerrar el programa enseguida.
 pub fn instalar(r: &std::path::Path) -> Result<(), String> {
     std::process::Command::new(r)
-        .args(["/VERYSILENT", "/NORESTART", "/CLOSEAPPLICATIONS"])
+        .args(["/VERYSILENT", "/NORESTART", "/CLOSEAPPLICATIONS", "/ABRIR=si"])
         .spawn()
         .map(drop)
         .map_err(|e| tf!("No se pudo abrir el instalador: {}", e))

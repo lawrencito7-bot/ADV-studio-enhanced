@@ -38,7 +38,14 @@ pub fn empezar() {
 
 #[cfg(windows)]
 unsafe extern "C" {
-    fn __stdio_common_vsprintf(opciones: u64, b: *mut c_char, n: usize, formato: *const c_char, locale: *mut c_void, v: *mut c_void) -> c_int;
+    fn __stdio_common_vsprintf(
+        opciones: u64,
+        b: *mut c_char,
+        n: usize,
+        formato: *const c_char,
+        locale: *mut c_void,
+        v: *mut c_void,
+    ) -> c_int;
 }
 
 unsafe extern "C" fn del_motor(nivel: c_int, formato: *const c_char, valores: *mut c_void, _: *mut c_void) {

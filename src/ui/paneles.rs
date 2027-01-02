@@ -39,13 +39,19 @@ impl Ventana {
                     div()
                         .flex()
                         .gap(px(6.))
-                        .child(boton(("sug-si", i), Tono::Claro).flex_1().h(px(28.)).child(t("Mostrar")).on_click(cx.listener(move |v, _, _, cx| {
-                            v.hacer(cx, |e| _ = e.sugerencia(i, true));
-                            v.abrir_pasaje();
-                        })))
-                        .child(boton(("sug-no", i), Tono::Vidrio).flex_1().h(px(28.)).child(t("Descartar")).on_click(
-                            cx.listener(move |v, _, _, cx| v.hacer(cx, |e| _ = e.sugerencia(i, false))),
-                        )),
+                        .child(boton(("sug-si", i), Tono::Claro).flex_1().h(px(28.)).child(t("Mostrar")).on_click(cx.listener(
+                            move |v, _, _, cx| {
+                                v.hacer(cx, |e| _ = e.sugerencia(i, true));
+                                v.abrir_pasaje();
+                            },
+                        )))
+                        .child(
+                            boton(("sug-no", i), Tono::Vidrio)
+                                .flex_1()
+                                .h(px(28.))
+                                .child(t("Descartar"))
+                                .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| _ = e.sugerencia(i, false)))),
+                        ),
                 )
         };
         self.e.voz.sugerencias.citas.iter().enumerate().map(uno).collect()
@@ -90,16 +96,31 @@ impl Ventana {
                     boton("oir", if oye { Tono::Rojo } else { Tono::Claro })
                         .flex_1()
                         .min_w_0()
-                        .child(div().truncate().child(if oye && v.cargando { t("Preparando").into() } else if oye { t("Dejar de escuchar").into() } else { tf!("Escuchar {}", canal.unwrap_or_default()) }))
-                        .on_click(cx.listener(|v, _, _, cx| {
-                            v.hacer(cx, |e| if e.voz.escucha.is_some() { e.callar_voz() } else { e.oir() })
-                        })),
+                        .child(div().truncate().child(if oye && v.cargando {
+                            t("Preparando").into()
+                        } else if oye {
+                            t("Dejar de escuchar").into()
+                        } else {
+                            tf!("Escuchar {}", canal.unwrap_or_default())
+                        }))
+                        .on_click(
+                            cx.listener(|v, _, _, cx| v.hacer(cx, |e| if e.voz.escucha.is_some() { e.callar_voz() } else { e.oir() })),
+                        ),
                 )
-                .child(redondo("ajustes-voz", "ajustes").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_ajustes(ajustes::VOZ, cx)))),
+                .child(
+                    redondo("ajustes-voz", "ajustes").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_ajustes(ajustes::VOZ, cx))),
+                ),
         )
         .when(oye, |d| {
             let n = (v.nivel.max(1e-4).log10() * 20. / 60. + 1.).clamp(0., 1.);
-            d.child(div().h(px(4.)).flex_none().rounded(px(2.)).bg(blanco(0.15)).child(div().h_full().w(gpui::relative(n)).rounded(px(2.)).bg(rgb(0x32d074))))
+            d.child(
+                div()
+                    .h(px(4.))
+                    .flex_none()
+                    .rounded(px(2.))
+                    .bg(blanco(0.15))
+                    .child(div().h_full().w(gpui::relative(n)).rounded(px(2.)).bg(rgb(0x32d074))),
+            )
         })
         .when(self.e.biblia.is_none(), |d| d.child(nota(t("Carga tu Biblia para que pueda sugerir versículos."))))
         .children(citas)
@@ -113,22 +134,22 @@ impl Ventana {
                 .flex_col()
                 .gap(px(5.))
                 .when(!v.ahora.is_empty(), |d| d.child(div().text_color(gris()).child(v.ahora.clone())))
-                .children(v.frases.iter().rev().take(40).map(|f| {
-                    div().child(div().text_size(px(11.)).text_color(gris()).child(f.hora.clone())).child(f.texto.clone())
-                })),
+                .children(
+                    v.frases
+                        .iter()
+                        .rev()
+                        .take(40)
+                        .map(|f| div().child(div().text_size(px(11.)).text_color(gris()).child(f.hora.clone())).child(f.texto.clone())),
+                ),
         )
         .when(!v.frases.is_empty(), |d| {
-            d.child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .gap(px(6.))
-                    .children([("transcripcion.txt", "Guardar texto"), ("transcripcion.srt", "Guardar .srt")].map(|(n, x)| {
-                        boton(n, Tono::Vidrio).flex_1().h(px(28.)).child(t(x)).on_click(cx.listener(move |v, _, _, cx| {
-                            v.guardar_como(n, cx, |v, r, cx| v.hacer(cx, |e| e.guardar_transcripcion(&r)))
-                        }))
-                    })),
-            )
+            d.child(div().flex().flex_none().gap(px(6.)).children(
+                [("transcripcion.txt", "Guardar texto"), ("transcripcion.srt", "Guardar .srt")].map(|(n, x)| {
+                    boton(n, Tono::Vidrio).flex_1().h(px(28.)).child(t(x)).on_click(
+                        cx.listener(move |v, _, _, cx| v.guardar_como(n, cx, |v, r, cx| v.hacer(cx, |e| e.guardar_transcripcion(&r)))),
+                    )
+                }),
+            ))
         })
     }
 
@@ -168,18 +189,16 @@ impl Ventana {
                 .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.lista_ir(i))))
         });
         let filas: Vec<_> = filas.collect();
-        d.child(
-            div().flex().flex_none().items_center().justify_between().child(titulo(t("Lista de videos"))).child(
-                boton("agregar-videos", Tono::Vidrio).h(px(28.)).child(icono("mas", blanco(0.95))).child(t("Agregar")).on_click(cx.listener(
-                    |v, _, _, cx| {
-                        v.elegir(false, true, cx, |v, rutas, cx| {
-                            v.e.lista.archivos.extend(rutas.iter().map(|r| r.to_string_lossy().into_owned()));
-                            v.hacer(cx, Estudio::lista_cambio);
-                        })
-                    },
-                )),
-            ),
-        )
+        d.child(div().flex().flex_none().items_center().justify_between().child(titulo(t("Lista de videos"))).child(
+            boton("agregar-videos", Tono::Vidrio).h(px(28.)).child(icono("mas", blanco(0.95))).child(t("Agregar")).on_click(cx.listener(
+                |v, _, _, cx| {
+                    v.elegir(false, true, cx, |v, rutas, cx| {
+                        v.e.lista.archivos.extend(rutas.iter().map(|r| r.to_string_lossy().into_owned()));
+                        v.hacer(cx, Estudio::lista_cambio);
+                    })
+                },
+            )),
+        ))
         .child(
             div()
                 .id("lista-videos")
@@ -196,9 +215,13 @@ impl Ventana {
                 .flex()
                 .flex_none()
                 .gap(px(6.))
-                .child(boton("lista-sigue", Tono::Claro).flex_1().h(px(30.)).child(if l.actual.is_some() { t("Siguiente") } else { t("Reproducir") }).on_click(
-                    cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::lista_siguiente)),
-                ))
+                .child(
+                    boton("lista-sigue", Tono::Claro)
+                        .flex_1()
+                        .h(px(30.))
+                        .child(if l.actual.is_some() { t("Siguiente") } else { t("Reproducir") })
+                        .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::lista_siguiente))),
+                )
                 .child(opcion("repetir", t("Repetir"), l.repetir).h(px(30.)).on_click(cx.listener(|v, _, _, cx| {
                     v.e.lista.repetir = !v.e.lista.repetir;
                     v.hacer(cx, Estudio::lista_cambio);
@@ -216,10 +239,12 @@ impl Ventana {
         )
         .when(!s.renglones.is_empty(), |d| {
             let mover = |id: &'static str, x: f64, cx: &mut Cx| {
-                boton(id, Tono::Vidrio).h(px(30.)).px_2().child(if x < 0. { "−0.5 s" } else { "+0.5 s" }).on_click(cx.listener(move |v, _, _, cx| {
-                    v.e.subtitulos.mover(x);
-                    cx.notify();
-                }))
+                boton(id, Tono::Vidrio).h(px(30.)).px_2().child(if x < 0. { "−0.5 s" } else { "+0.5 s" }).on_click(cx.listener(
+                    move |v, _, _, cx| {
+                        v.e.subtitulos.mover(x);
+                        cx.notify();
+                    },
+                ))
             };
             d.child(
                 div()
@@ -227,8 +252,16 @@ impl Ventana {
                     .flex_none()
                     .items_center()
                     .gap(px(5.))
-                    .child(redondo("srt-corre", if s.corre() { "pausa" } else { "play" }).size(px(30.)).on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::correr_subtitulos))))
-                    .child(redondo("srt-para", "reiniciar").size(px(30.)).on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::parar_subtitulos))))
+                    .child(
+                        redondo("srt-corre", if s.corre() { "pausa" } else { "play" })
+                            .size(px(30.))
+                            .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::correr_subtitulos))),
+                    )
+                    .child(
+                        redondo("srt-para", "reiniciar")
+                            .size(px(30.))
+                            .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, Estudio::parar_subtitulos))),
+                    )
                     .child(mover("srt-menos", -0.5, cx))
                     .child(mover("srt-mas", 0.5, cx))
                     .child(div().flex_1().text_right().text_color(gris()).child(corrido(s.reloj()))),

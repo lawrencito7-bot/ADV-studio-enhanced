@@ -1,7 +1,7 @@
 //! La Biblia, desde un archivo que pone el usuario (el programa no trae ningún texto). JSON, TXT o el ZIP de BibleAquifer.
 
-use crate::tf;
 use crate::idioma::t;
+use crate::tf;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
@@ -32,13 +32,72 @@ impl Pasaje {
 }
 
 const LIBROS: [&str; 66] = [
-    "Génesis", "Éxodo", "Levítico", "Números", "Deuteronomio", "Josué", "Jueces", "Rut", "1 Samuel", "2 Samuel", "1 Reyes",
-    "2 Reyes", "1 Crónicas", "2 Crónicas", "Esdras", "Nehemías", "Ester", "Job", "Salmos", "Proverbios", "Eclesiastés",
-    "Cantares", "Isaías", "Jeremías", "Lamentaciones", "Ezequiel", "Daniel", "Oseas", "Joel", "Amós", "Abdías", "Jonás",
-    "Miqueas", "Nahúm", "Habacuc", "Sofonías", "Hageo", "Zacarías", "Malaquías", "Mateo", "Marcos", "Lucas", "Juan",
-    "Hechos", "Romanos", "1 Corintios", "2 Corintios", "Gálatas", "Efesios", "Filipenses", "Colosenses",
-    "1 Tesalonicenses", "2 Tesalonicenses", "1 Timoteo", "2 Timoteo", "Tito", "Filemón", "Hebreos", "Santiago", "1 Pedro",
-    "2 Pedro", "1 Juan", "2 Juan", "3 Juan", "Judas", "Apocalipsis",
+    "Génesis",
+    "Éxodo",
+    "Levítico",
+    "Números",
+    "Deuteronomio",
+    "Josué",
+    "Jueces",
+    "Rut",
+    "1 Samuel",
+    "2 Samuel",
+    "1 Reyes",
+    "2 Reyes",
+    "1 Crónicas",
+    "2 Crónicas",
+    "Esdras",
+    "Nehemías",
+    "Ester",
+    "Job",
+    "Salmos",
+    "Proverbios",
+    "Eclesiastés",
+    "Cantares",
+    "Isaías",
+    "Jeremías",
+    "Lamentaciones",
+    "Ezequiel",
+    "Daniel",
+    "Oseas",
+    "Joel",
+    "Amós",
+    "Abdías",
+    "Jonás",
+    "Miqueas",
+    "Nahúm",
+    "Habacuc",
+    "Sofonías",
+    "Hageo",
+    "Zacarías",
+    "Malaquías",
+    "Mateo",
+    "Marcos",
+    "Lucas",
+    "Juan",
+    "Hechos",
+    "Romanos",
+    "1 Corintios",
+    "2 Corintios",
+    "Gálatas",
+    "Efesios",
+    "Filipenses",
+    "Colosenses",
+    "1 Tesalonicenses",
+    "2 Tesalonicenses",
+    "1 Timoteo",
+    "2 Timoteo",
+    "Tito",
+    "Filemón",
+    "Hebreos",
+    "Santiago",
+    "1 Pedro",
+    "2 Pedro",
+    "1 Juan",
+    "2 Juan",
+    "3 Juan",
+    "Judas",
+    "Apocalipsis",
 ];
 
 const OTROS_NOMBRES: [(&str, &str); 5] = [
@@ -239,11 +298,8 @@ impl Biblia {
         let (nombre, caps) = self.libros.get(libro)?;
         let hay: Vec<_> = caps.get(&c)?.range(v1..=v2.max(v1)).collect();
         let (primero, ultimo) = (hay.first()?, hay.last()?);
-        let texto = if hay.len() == 1 {
-            primero.1.clone()
-        } else {
-            hay.iter().map(|(v, t)| format!("{v} {t}")).collect::<Vec<_>>().join(" ")
-        };
+        let texto =
+            if hay.len() == 1 { primero.1.clone() } else { hay.iter().map(|(v, t)| format!("{v} {t}")).collect::<Vec<_>>().join(" ") };
         Some(Pasaje { libro: nombre.clone(), capitulo: c, desde: *primero.0, hasta: *ultimo.0, texto })
     }
 
@@ -285,7 +341,10 @@ fn sin_html(h: &str) -> String {
         s.push_str(&resto[..i]);
         s.push(' ');
         let fin = if resto[i..].starts_with("<sup") { "</sup>" } else { ">" };
-        let Some(f) = resto[i..].find(fin) else { resto = ""; break };
+        let Some(f) = resto[i..].find(fin) else {
+            resto = "";
+            break;
+        };
         resto = &resto[i + f + fin.len()..];
     }
     s.push_str(resto);

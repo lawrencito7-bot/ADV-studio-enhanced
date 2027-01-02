@@ -1,10 +1,10 @@
 //! Una ventana hija de Windows dentro de la ventana de GPUI, donde libobs dibuja el video directo desde la gráfica.
 //! GPUI pinta por debajo de las ventanas hijas, así que el video siempre queda encima de la interfaz.
 
-use crate::tf;
-use crate::idioma::t;
 use crate::ffi::{Api, InitData, Obj};
+use crate::idioma::t;
 use crate::motor::encajar;
+use crate::tf;
 use std::ffi::c_void;
 use std::ptr::null_mut;
 use std::sync::OnceLock;
@@ -13,9 +13,8 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, RegisterClassW, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE,
-    SWP_NOCOPYBITS, SWP_SHOWWINDOW, SetWindowPos, ShowWindow, WM_NCHITTEST, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS,
-    WS_EX_NOPARENTNOTIFY,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, HTTRANSPARENT, RegisterClassW, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOCOPYBITS,
+    SWP_SHOWWINDOW, SetWindowPos, ShowWindow, WM_NCHITTEST, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_NOPARENTNOTIFY,
 };
 
 /// Lo que lee el hilo gráfico de libobs en cada cuadro.
@@ -153,7 +152,14 @@ impl Pantalla {
                 DestroyWindow(hwnd);
                 return Err(t("El motor no pudo dibujar en la ventana del video.").into());
             }
-            let dibujo = Box::new(Dibujo { api, lienzo, programa, fuente: AtomicPtr::new(null_mut()), todo: Default::default(), marco: Default::default() });
+            let dibujo = Box::new(Dibujo {
+                api,
+                lienzo,
+                programa,
+                fuente: AtomicPtr::new(null_mut()),
+                todo: Default::default(),
+                marco: Default::default(),
+            });
             (api.obs_display_set_enabled)(display, false);
             (api.obs_display_add_draw_callback)(display, dibujar, (&raw const *dibujo).cast_mut().cast());
             Ok(Self { hwnd, display, dibujo, lugar: None, encendida: false })

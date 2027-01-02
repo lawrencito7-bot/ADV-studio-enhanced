@@ -74,7 +74,12 @@ impl Ventana {
                     .gap_2()
                     .child(div().text_size(px(19.)).font_weight(FontWeight::BOLD).child(t("Audio")))
                     .child(div().flex_1().text_color(gris()).child(t("Canales y mezclas")))
-                    .child(boton("consola", Tono::Vidrio).child(icono("mezcla", blanco(0.95))).child(t("Consola X Air")).on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Consola, cx))))
+                    .child(
+                        boton("consola", Tono::Vidrio)
+                            .child(icono("mezcla", blanco(0.95)))
+                            .child(t("Consola X Air"))
+                            .on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Consola, cx))),
+                    )
                     .child(
                         boton("silenciar-todo", if todos_mudos { Tono::Rojo } else { Tono::Vidrio })
                             .child(if todos_mudos { t("Activar todo") } else { t("Silenciar todo") })
@@ -124,7 +129,16 @@ impl Ventana {
                             .child(div().w(px(24.)).text_right().child(format!("{d:.0}")))
                             .child(div().flex_1().h(px(1.)).bg(blanco(0.25)))
                     }))
-                    .child(div().absolute().left(px(53.)).top(px(-MANGO / 2. + 4.)).bottom(px(-MANGO / 2. + 4.)).w(px(6.)).rounded(px(3.)).bg(rgb(0x000000)))
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(53.))
+                            .top(px(-MANGO / 2. + 4.))
+                            .bottom(px(-MANGO / 2. + 4.))
+                            .w(px(6.))
+                            .rounded(px(3.))
+                            .bg(rgb(0x000000)),
+                    )
                     .child(
                         div()
                             .absolute()
@@ -161,7 +175,17 @@ impl Ventana {
                     .flex()
                     .items_start()
                     .gap_1()
-                    .child(div().flex_1().min_w_0().h_full().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).overflow_hidden().child(e.nombre.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .text_size(px(16.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .overflow_hidden()
+                            .child(e.nombre.clone()),
+                    )
                     .child(
                         div()
                             .id(("canal-mas", uid))
@@ -180,11 +204,13 @@ impl Ventana {
             .child(self.fader_grande(Pista::Canal(uid), e.vol, &[e.nivel], pista, cx))
             .child(rotulo(texto_db(e.vol)).text_center())
             .child(div().flex_1())
-            .child(fila().child(chico(self.mudo(e, cx))).child(chico(self.solo(e, cx))).child(
-                chico(boton(("mono", uid), if e.mono { Tono::Claro } else { Tono::Vidrio }))
-                    .child("Mono")
-                    .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.canal(uid, |c| c.mono = !c.mono)))),
-            ))
+            .child(
+                fila().child(chico(self.mudo(e, cx))).child(chico(self.solo(e, cx))).child(
+                    chico(boton(("mono", uid), if e.mono { Tono::Claro } else { Tono::Vidrio }))
+                        .child("Mono")
+                        .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.canal(uid, |c| c.mono = !c.mono)))),
+                ),
+            )
             .child(fila().children(["M", "A", "B"].into_iter().enumerate().map(|(b, t)| {
                 let si = e.rutas >> b & 1 == 1;
                 chico(boton((t, uid), if si { Tono::Claro } else { Tono::Vidrio }))
@@ -249,16 +275,26 @@ impl Ventana {
         let visible = self.e.letrero_visible(Letrero::Biblia);
         let actual = self.e.estilo(Letrero::Biblia).0.clave;
         let pagina = self.e.pagina().map_or(String::new(), |(i, n)| format!("  ({i}/{n})"));
-        d.child(div().flex().flex_none().gap(px(6.)).children(Estudio::lista_disenos(Letrero::Biblia).iter().map(|x| {
-            boton(x.clave, if actual == x.clave { Tono::Claro } else { Tono::Vidrio })
-                .flex_1()
-                .min_w_0()
-                .px_1()
-                .text_size(px(12.))
-                .child(div().truncate().child(t(x.nombre)))
-                .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.elegir_diseno(Letrero::Biblia, x.clave))))
-        }))
-        .child(redondo("estilo-biblia", "ajustes").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Estilo(Letrero::Biblia), cx)))))
+        d.child(
+            div()
+                .flex()
+                .flex_none()
+                .gap(px(6.))
+                .children(Estudio::lista_disenos(Letrero::Biblia).iter().map(|x| {
+                    boton(x.clave, if actual == x.clave { Tono::Claro } else { Tono::Vidrio })
+                        .flex_1()
+                        .min_w_0()
+                        .px_1()
+                        .text_size(px(12.))
+                        .child(div().truncate().child(t(x.nombre)))
+                        .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.elegir_diseno(Letrero::Biblia, x.clave))))
+                }))
+                .child(
+                    redondo("estilo-biblia", "ajustes")
+                        .size(px(32.))
+                        .on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Estilo(Letrero::Biblia), cx))),
+                ),
+        )
         .child(
             boton("mostrar-biblia", if visible { Tono::Rojo } else { Tono::Claro })
                 .child(if visible { format!("{}{pagina}", t("Ocultar versículo")) } else { t("Mostrar en vivo").into() })
@@ -331,7 +367,9 @@ impl Ventana {
         let versos = capitulos.and_then(|c| c.get(&self.capitulo)).into_iter().flatten().map(|(n, t)| {
             let (c, n) = (self.capitulo, *n);
             let si = self.e.pasaje.as_ref().is_some_and(|p| {
-                p.capitulo == c && (p.desde..=p.hasta).contains(&n) && b.is_some_and(|b| b.libros.get(libro).is_some_and(|l| l.0 == p.libro))
+                p.capitulo == c
+                    && (p.desde..=p.hasta).contains(&n)
+                    && b.is_some_and(|b| b.libros.get(libro).is_some_and(|l| l.0 == p.libro))
             });
             div()
                 .id(("verso", n))
@@ -346,20 +384,23 @@ impl Ventana {
                 .hover(|s| s.bg(blanco(0.12)))
                 .child(div().w(px(22.)).flex_none().text_color(gris()).font_weight(FontWeight::BOLD).child(n.to_string()))
                 .child(div().flex_1().min_w_0().child(t.clone()))
-                .on_mouse_down(MouseButton::Left, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
-                    let desde = match &v.e.pasaje {
-                        Some(p) if e.modifiers.shift && p.capitulo == c => p.desde.min(n),
-                        _ => n,
-                    };
-                    let doble = e.click_count == 2;
-                    v.hacer(cx, |e| {
-                        let p = e.biblia.as_ref().and_then(|b| b.pasaje(libro, c, desde, n.max(desde)));
-                        e.elegir_pasaje(p);
-                        if doble {
-                            e.mostrar_biblia();
-                        }
-                    });
-                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |v, e: &MouseDownEvent, _, cx| {
+                        let desde = match &v.e.pasaje {
+                            Some(p) if e.modifiers.shift && p.capitulo == c => p.desde.min(n),
+                            _ => n,
+                        };
+                        let doble = e.click_count == 2;
+                        v.hacer(cx, |e| {
+                            let p = e.biblia.as_ref().and_then(|b| b.pasaje(libro, c, desde, n.max(desde)));
+                            e.elegir_pasaje(p);
+                            if doble {
+                                e.mostrar_biblia();
+                            }
+                        });
+                    }),
+                )
         });
         let centro = vidrio(22.)
             .flex_1()
@@ -378,7 +419,9 @@ impl Ventana {
                     .min_h_0()
                     .overflow_y_scroll()
                     .when(b.is_none(), |d| {
-                        d.p_3().text_color(gris()).child(t("Carga tu Biblia con el botón de la izquierda: un archivo JSON, TXT o el ZIP de BibleAquifer."))
+                        d.p_3()
+                            .text_color(gris())
+                            .child(t("Carga tu Biblia con el botón de la izquierda: un archivo JSON, TXT o el ZIP de BibleAquifer."))
                     })
                     .children(versos),
             )
@@ -408,7 +451,12 @@ impl Ventana {
             .p(px(14.))
             .child(rotulo(t("EN VIVO")).text_color(rojo()))
             .child(div().w_full().h(px(384. * h / w)).flex_none().bg(rgb(0x000000)).child(self.video(Clave::Programa).size_full()))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(self.e.pasaje.as_ref().map_or(t("Elige un versículo").into(), |p| p.cita())))
+            .child(
+                div()
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(self.e.pasaje.as_ref().map_or(t("Elige un versículo").into(), |p| p.cita())),
+            )
             .children(self.e.pasaje.as_ref().map(|p| div().id("texto-pasaje").max_h(px(150.)).overflow_y_scroll().child(p.texto.clone())))
             .children(self.sugeridos(cx).into_iter().take(2));
         let centro = match &self.hoja {

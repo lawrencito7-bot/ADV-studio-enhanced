@@ -40,6 +40,10 @@ input[type=text],input[type=password]{width:100%;padding:14px;border-radius:16px
 <div class="bar" id="bar"><button data-m="cut">Corte</button><button class="c" data-m="go">Pasar al aire</button></div></div>
 <script>
 "use strict";
+const EN={"Escribe el PIN o escanea el código que aparece en la computadora, en Ajustes, Celular.":"Type the PIN or scan the code shown on the computer, in Settings, Phone.","Entrar":"Enter","Conectando":"Connecting","Ver lo que sale al aire":"Watch what is on air","Dejar de ver":"Stop watching","Escenas":"Scenes","Biblia":"Bible","Momentos":"Moments","Buscar":"Search","Mostrar":"Show","Ocultar":"Hide","Descartar":"Dismiss","Anterior":"Previous","Siguiente":"Next","Guardar clip":"Save clip","Nombre del momento":"Name of the moment","Marcar momento":"Mark moment","Anotados":"Noted","Corte":"Cut","Pasar al aire":"Go on air","EN VIVO":"LIVE","Grabando":"Recording","Listo":"Ready","Al aire":"On air","Vista previa":"Preview","Silenciado":"Muted","Silenciar":"Mute","No hay canales de audio.":"No audio channels.","Los clips se activan al grabar o transmitir":"Clips turn on while recording or streaming","Guardar los últimos {} segundos":"Save the last {} seconds","Sin conexión":"No connection"};
+const en=document.documentElement.lang=="en",T=s=>en&&EN[s]||s;
+if(en){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);while(w.nextNode())if(w.currentNode.parentNode.tagName!="SCRIPT"){const k=w.currentNode.data.trim();if(EN[k])w.currentNode.data=EN[k]}
+ document.querySelectorAll("[placeholder]").forEach(e=>e.placeholder=T(e.placeholder))}
 const $=i=>document.getElementById(i),secs=[...document.querySelectorAll("section")],tabs=[...$("tabs").children];
 let pin="",drag=false,live=false,old="";
 try{pin=localStorage.getItem("advpin")||""}catch(e){}
@@ -56,21 +60,21 @@ const act=(p,b)=>api(p,b).then(draw).catch(e=>{if(e)$("st").textContent=e.messag
 function verse(a){$("ve").textContent="";api("/api/verse",{act:a,ref:$("ref").value}).then(draw).catch(e=>{if(e)$("ve").textContent=e.message})}
 function draw(s){
  if(!s.scenes)return;
- $("st").textContent=[s.streaming&&"EN VIVO",s.recording&&"Grabando"].filter(Boolean).join("  ")||"Listo";
- $("sc").replaceChildren(...s.scenes.map((c,i)=>{const b=btn(c.name,"sc"+(c.live?" live":c.preview?" pv":""),()=>act("/api/scene",{i,mode:"preview"}));b.append(el("small","",c.live?"Al aire":c.preview?"Vista previa":" "));return b}));
+ $("st").textContent=[s.streaming&&T("EN VIVO"),s.recording&&T("Grabando")].filter(Boolean).join("  ")||T("Listo");
+ $("sc").replaceChildren(...s.scenes.map((c,i)=>{const b=btn(c.name,"sc"+(c.live?" live":c.preview?" pv":""),()=>act("/api/scene",{i,mode:"preview"}));b.append(el("small","",c.live?T("Al aire"):c.preview?T("Vista previa"):" "));return b}));
  if(!drag)$("au").replaceChildren(...(s.audio.length?s.audio.map(x=>{const k=el("div","k"),t=el("div","top"),r=el("input");r.type="range";r.value=x.vol;r.oninput=()=>drag=true;r.onchange=()=>{drag=false;act("/api/volume",{id:x.id,value:+r.value})};
-  t.append(el("b","",x.name),btn(x.muted?"Silenciado":"Silenciar",x.muted?"r":"",()=>act("/api/mute",{id:x.id,on:!x.muted})));k.append(t,r);return k}):[el("p","s","No hay canales de audio.")]));
- $("su").replaceChildren(...s.suggest.map((x,i)=>{const k=el("div","k"),g=el("div","g");g.append(btn("Mostrar","c",()=>act("/api/suggest",{i,act:"show"})),btn("Descartar","",()=>act("/api/suggest",{i,act:"discard"})));k.append(el("b","",x.ref),el("p","",x.text),g);return k}));
- tabs[2].textContent="Biblia"+(s.suggest.length?" ("+s.suggest.length+")":"");
- const b=s.bible;$("vb").classList.toggle("hide",!b.title);$("vt").textContent=b.title;$("vx").textContent=b.text;$("bm").textContent=b.live?"Ocultar":"Mostrar";$("bm").className=b.live?"r":"c";$("bm").onclick=()=>verse(b.live?"hide":"show");
- $("clip").disabled=!s.clips;$("clip").textContent=s.clips?"Guardar los últimos "+s.clips+" segundos":"Los clips se activan al grabar o transmitir";
+  t.append(el("b","",x.name),btn(x.muted?T("Silenciado"):T("Silenciar"),x.muted?"r":"",()=>act("/api/mute",{id:x.id,on:!x.muted})));k.append(t,r);return k}):[el("p","s",T("No hay canales de audio."))]));
+ $("su").replaceChildren(...s.suggest.map((x,i)=>{const k=el("div","k"),g=el("div","g");g.append(btn(T("Mostrar"),"c",()=>act("/api/suggest",{i,act:"show"})),btn(T("Descartar"),"",()=>act("/api/suggest",{i,act:"discard"})));k.append(el("b","",x.ref),el("p","",x.text),g);return k}));
+ tabs[2].textContent=T("Biblia")+(s.suggest.length?" ("+s.suggest.length+")":"");
+ const b=s.bible;$("vb").classList.toggle("hide",!b.title);$("vt").textContent=b.title;$("vx").textContent=b.text;$("bm").textContent=b.live?T("Ocultar"):T("Mostrar");$("bm").className=b.live?"r":"c";$("bm").onclick=()=>verse(b.live?"hide":"show");
+ $("clip").disabled=!s.clips;$("clip").textContent=s.clips?T("Guardar los últimos {} segundos").replace("{}",s.clips):T("Los clips se activan al grabar o transmitir");
  $("mo").replaceChildren(...s.moments.map(m=>{const k=el("div","k top");k.append(el("span","",m.text),el("span","s",m.at));return k}))}
 async function frame(){if(!live)return;try{const r=await fetch("/api/frame",{headers:{"X-Pin":pin}});if(r.status==200){const u=URL.createObjectURL(await r.blob());$("img").src=u;if(old)URL.revokeObjectURL(old);old=u}}catch(e){}setTimeout(frame,400)}
-$("ver").onclick=()=>{live=!live;$("img").classList.toggle("hide",!live);$("ver").textContent=live?"Dejar de ver":"Ver lo que sale al aire";frame()};
+$("ver").onclick=()=>{live=!live;$("img").classList.toggle("hide",!live);$("ver").textContent=live?T("Dejar de ver"):T("Ver lo que sale al aire");frame()};
 $("in").onclick=enter;$("bus").onclick=()=>verse("search");$("ba").onclick=()=>verse("prev");$("bs").onclick=()=>verse("next");
 $("clip").onclick=()=>act("/api/clip",{});$("mk").onclick=()=>{act("/api/mark",{name:$("mn").value});$("mn").value=""};
 document.querySelectorAll("#bar button").forEach(b=>b.onclick=()=>act("/api/scene",{mode:b.dataset.m}));
 tabs.forEach((t,i)=>t.onclick=()=>tab(i));
-setInterval(()=>{if(!$("app").classList.contains("hide"))api("/api/state").then(draw).catch(e=>{if(e)$("st").textContent="Sin conexión"})},1000);
+setInterval(()=>{if(!$("app").classList.contains("hide"))api("/api/state").then(draw).catch(e=>{if(e)$("st").textContent=T("Sin conexión")})},1000);
 tab(0);pin?enter():login();
 </script></body></html>

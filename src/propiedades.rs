@@ -9,13 +9,26 @@ use std::ptr::null_mut;
 pub enum Clase {
     Si,
     /// Mínimo, máximo, paso y unidad. `true` si solo acepta enteros.
-    Numero { min: f64, max: f64, paso: f64, unidad: String, entero: bool },
-    Texto { clave: bool },
+    Numero {
+        min: f64,
+        max: f64,
+        paso: f64,
+        unidad: String,
+        entero: bool,
+    },
+    Texto {
+        clave: bool,
+        renglones: bool,
+    },
     Nota,
-    Ruta { carpeta: bool },
+    Ruta {
+        carpeta: bool,
+    },
     /// Nombre, valor y si se puede elegir.
     Lista(Vec<(String, Value, bool)>),
-    Color { alfa: bool },
+    Color {
+        alfa: bool,
+    },
     Letra,
     Boton,
     Grupo(Vec<Propiedad>),
@@ -70,7 +83,7 @@ unsafe fn leer_una(a: &Api, p: Obj) -> Option<Propiedad> {
             },
             4 => match (a.obs_property_text_type)(p) {
                 3 => Clase::Nota,
-                t => Clase::Texto { clave: t == 1 },
+                t => Clase::Texto { clave: t == 1, renglones: t == 2 },
             },
             5 => Clase::Ruta { carpeta: (a.obs_property_path_type)(p) == 2 },
             6 => {

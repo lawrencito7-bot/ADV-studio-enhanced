@@ -64,7 +64,9 @@ impl Momentos {
     pub fn anotar(&mut self, clase: Clase, texto: &str) -> bool {
         let Some(d) = self.desde else { return false };
         let texto = texto.trim().replace('\n', ", ");
-        if texto.is_empty() || (clase != Clase::Marca && self.lista.iter().rev().find(|m| m.clase == clase).is_some_and(|m| m.texto == texto)) {
+        if texto.is_empty()
+            || (clase != Clase::Marca && self.lista.iter().rev().find(|m| m.clase == clase).is_some_and(|m| m.texto == texto))
+        {
             return false;
         }
         self.lista.push(Momento { cuando: d.elapsed(), clase, texto });

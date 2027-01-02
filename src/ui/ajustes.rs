@@ -1,13 +1,11 @@
 //! Los ajustes, por secciones.
 
 use super::hojas::{SERVIDORES, columna, fila, opcion};
-use super::opciones::COLORES;
 use super::ventanas::{CANTIDADES, Que, cantidad};
 use super::*;
 use crate::actualizar;
 use crate::config::Config;
 use crate::idioma;
-use crate::motor::OVERLAYS;
 
 pub(super) const SECCIONES: [(&str, &str); 9] = [
     ("Imagen y calidad", "pantalla"),
@@ -98,19 +96,28 @@ impl Ventana {
             })))
             .child(rotulo(t("Cuadros por segundo")))
             .child(fila().children([25, 30, 50, 60].map(|f| {
-                opcion(("fps", f as usize), format!("{f}"), c.fps == f).on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.fps = f)))
+                opcion(("fps", f as usize), format!("{f}"), c.fps == f)
+                    .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.fps = f)))
             })))
-            .when(distinto, |d| d.child(div().text_color(rgb(0xffbd2e)).child(t("La imagen cambia al cerrar y volver a abrir ADV Studio."))))
+            .when(distinto, |d| {
+                d.child(div().text_color(rgb(0xffbd2e)).child(t("La imagen cambia al cerrar y volver a abrir ADV Studio.")))
+            })
             .child(rotulo(t("Calidad al grabar y transmitir (kbps)")))
             .child(fila().children([2500, 4000, 6000, 9000, 15_000].map(|k| {
-                opcion(("kbps", k as usize), format!("{k}"), c.video_kbps == k).on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.video_kbps = k)))
+                opcion(("kbps", k as usize), format!("{k}"), c.video_kbps == k)
+                    .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.video_kbps = k)))
             })))
             .child(nota(t("Para YouTube: 4000 en 720p y 6000 en 1080p. Necesitas que tu internet suba al menos el doble.")))
             .child(rotulo(t("Quién hace el trabajo")))
             .child(
                 fila()
-                    .child(opcion("cpu", t("Procesador"), !c.gpu).on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.gpu = false))))
-                    .child(opcion("gpu", t("Tarjeta gráfica"), c.gpu).on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.gpu = true)))),
+                    .child(
+                        opcion("cpu", t("Procesador"), !c.gpu).on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.gpu = false))),
+                    )
+                    .child(
+                        opcion("gpu", t("Tarjeta gráfica"), c.gpu)
+                            .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|c| c.gpu = true))),
+                    ),
             )
     }
 
@@ -205,22 +212,28 @@ impl Ventana {
             .child(div().w(px(180.)).child(self.campos.puerto.clone()))
             .child(
                 fila()
-                    .child(boton("celular-si", if r.is_some() { Tono::Vidrio } else { Tono::Claro }).child(if r.is_some() { t("Aplicar cambios") } else { t("Encender") }).on_click(
-                        cx.listener(|v, _, _, cx| {
-                            let (pin, puerto) = (v.texto(&v.campos.pin, cx), v.texto(&v.campos.puerto, cx));
-                            v.hacer(cx, |e| {
-                                e.cfg.poner_otro("remote_pin", pin.trim().into());
-                                if let Ok(p) = puerto.trim().parse::<u16>() {
-                                    e.cfg.poner_otro("remote_port", p.into());
-                                }
-                                e.encender_remoto(true);
-                            });
-                            let pin = v.e.pin();
-                            v.campos.pin.update(cx, |c, cx| c.poner(&pin, cx));
-                        }),
-                    ))
+                    .child(
+                        boton("celular-si", if r.is_some() { Tono::Vidrio } else { Tono::Claro })
+                            .child(if r.is_some() { t("Aplicar cambios") } else { t("Encender") })
+                            .on_click(cx.listener(|v, _, _, cx| {
+                                let (pin, puerto) = (v.texto(&v.campos.pin, cx), v.texto(&v.campos.puerto, cx));
+                                v.hacer(cx, |e| {
+                                    e.cfg.poner_otro("remote_pin", pin.trim().into());
+                                    if let Ok(p) = puerto.trim().parse::<u16>() {
+                                        e.cfg.poner_otro("remote_port", p.into());
+                                    }
+                                    e.encender_remoto(true);
+                                });
+                                let pin = v.e.pin();
+                                v.campos.pin.update(cx, |c, cx| c.poner(&pin, cx));
+                            })),
+                    )
                     .when(r.is_some(), |d| {
-                        d.child(boton("celular-no", Tono::Vidrio).child(t("Apagar")).on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.encender_remoto(false)))))
+                        d.child(
+                            boton("celular-no", Tono::Vidrio)
+                                .child(t("Apagar"))
+                                .on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.encender_remoto(false)))),
+                        )
                     }),
             )
             .child(nota(t("El celular tiene que estar en la misma red WiFi. Si Windows pregunta, permite el acceso en redes privadas.")));
@@ -228,17 +241,28 @@ impl Ventana {
             let q = crate::remoto::qr(&format!("{u}/#{}", r.map_or("", |r| &r.pin)));
             columna(240.)
                 .items_center()
-                .child(div().size(px(220.)).rounded(px(14.)).overflow_hidden().bg(rgb(0xffffff)).child(
-                    canvas(|_, _, _| (), move |b, _, w, _| {
-                        let k = b.size.width / q.len().max(1) as f32;
-                        for (y, f) in q.iter().enumerate() {
-                            for x in (0..f.len()).filter(|x| f[*x]) {
-                                w.paint_quad(fill(Bounds::new(point(b.left() + k * x as f32, b.top() + k * y as f32), size(k + px(0.4), k + px(0.4))), rgb(0x000000)));
-                            }
-                        }
-                    })
-                    .size_full(),
-                ))
+                .child(
+                    div().size(px(220.)).rounded(px(14.)).overflow_hidden().bg(rgb(0xffffff)).child(
+                        canvas(
+                            |_, _, _| (),
+                            move |b, _, w, _| {
+                                let k = b.size.width / q.len().max(1) as f32;
+                                for (y, f) in q.iter().enumerate() {
+                                    for x in (0..f.len()).filter(|x| f[*x]) {
+                                        w.paint_quad(fill(
+                                            Bounds::new(
+                                                point(b.left() + k * x as f32, b.top() + k * y as f32),
+                                                size(k + px(0.4), k + px(0.4)),
+                                            ),
+                                            rgb(0x000000),
+                                        ));
+                                    }
+                                }
+                            },
+                        )
+                        .size_full(),
+                    ),
+                )
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(u))
                 .child(rotulo(t("Escanéalo con la cámara del celular")))
         });
@@ -252,8 +276,16 @@ impl Ventana {
             let (id, t2) = (d.id(), d.bounds().size);
             fila()
                 .child(div().w(px(220.)).child(tf!("Pantalla {}  ({} × {})", i + 1, f32::from(t2.width), f32::from(t2.height))))
-                .child(boton(("limpia", i), Tono::Vidrio).child(t("Salida limpia")).on_click(cx.listener(move |v, _, _, cx| v.abrir_ventana(Que::Limpia, Some(id), cx))))
-                .child(boton(("multi", i), Tono::Vidrio).child("Multiview").on_click(cx.listener(move |v, _, _, cx| v.abrir_ventana(Que::Multiview, Some(id), cx))))
+                .child(
+                    boton(("limpia", i), Tono::Vidrio)
+                        .child(t("Salida limpia"))
+                        .on_click(cx.listener(move |v, _, _, cx| v.abrir_ventana(Que::Limpia, Some(id), cx))),
+                )
+                .child(
+                    boton(("multi", i), Tono::Vidrio)
+                        .child("Multiview")
+                        .on_click(cx.listener(move |v, _, _, cx| v.abrir_ventana(Que::Multiview, Some(id), cx))),
+                )
         });
         let filas: Vec<_> = filas.collect();
         div()
@@ -265,14 +297,35 @@ impl Ventana {
             .child(nota(t("La salida limpia muestra solo lo que está al aire: úsala en el proyector. Con Esc se cierra.")))
             .child(
                 fila()
-                    .child(boton("limpia-ventana", Tono::Vidrio).child(t("Salida limpia en una ventana")).on_click(cx.listener(|v, _, _, cx| v.abrir_ventana(Que::Limpia, None, cx))))
-                    .child(boton("multi-ventana", Tono::Vidrio).child(t("Multiview en una ventana")).on_click(cx.listener(|v, _, _, cx| v.abrir_ventana(Que::Multiview, None, cx))))
-                    .when(limpia, |d| d.child(boton("cerrar-limpia", Tono::Rojo).child(t("Cerrar salida limpia")).on_click(cx.listener(|v, _, _, cx| v.cerrar_ventana(Que::Limpia, cx)))))
-                    .when(multi, |d| d.child(boton("cerrar-multi", Tono::Rojo).child(t("Cerrar Multiview")).on_click(cx.listener(|v, _, _, cx| v.cerrar_ventana(Que::Multiview, cx))))),
+                    .child(
+                        boton("limpia-ventana", Tono::Vidrio)
+                            .child(t("Salida limpia en una ventana"))
+                            .on_click(cx.listener(|v, _, _, cx| v.abrir_ventana(Que::Limpia, None, cx))),
+                    )
+                    .child(
+                        boton("multi-ventana", Tono::Vidrio)
+                            .child(t("Multiview en una ventana"))
+                            .on_click(cx.listener(|v, _, _, cx| v.abrir_ventana(Que::Multiview, None, cx))),
+                    )
+                    .when(limpia, |d| {
+                        d.child(
+                            boton("cerrar-limpia", Tono::Rojo)
+                                .child(t("Cerrar salida limpia"))
+                                .on_click(cx.listener(|v, _, _, cx| v.cerrar_ventana(Que::Limpia, cx))),
+                        )
+                    })
+                    .when(multi, |d| {
+                        d.child(
+                            boton("cerrar-multi", Tono::Rojo)
+                                .child(t("Cerrar Multiview"))
+                                .on_click(cx.listener(|v, _, _, cx| v.cerrar_ventana(Que::Multiview, cx))),
+                        )
+                    }),
             )
             .child(rotulo(t("Cuadros del Multiview")).pt_2())
             .child(fila().children(CANTIDADES.map(|c| {
-                opcion(("cuadros", c), format!("{c}"), n == c).on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|x| x.poner_otro("mv_count", c.into()))))
+                opcion(("cuadros", c), format!("{c}"), n == c)
+                    .on_click(cx.listener(move |v, _, _, cx| cambiar(v, cx, &|x| x.poner_otro("mv_count", c.into()))))
             })))
     }
 
@@ -288,7 +341,13 @@ impl Ventana {
                 boton(k, if espera { Tono::Claro } else { Tono::Vidrio })
                     .h(px(28.))
                     .min_w(px(110.))
-                    .child(if espera { t("Presiona la tecla").to_string() } else if tecla.is_empty() { "—".into() } else { tecla.to_string() })
+                    .child(if espera {
+                        t("Presiona la tecla").to_string()
+                    } else if tecla.is_empty() {
+                        "—".into()
+                    } else {
+                        tecla.to_string()
+                    })
                     .on_click(cx.listener(move |v, _, w, cx| {
                         v.capturando = Some(k);
                         w.focus(&v.foco, cx);
@@ -296,7 +355,6 @@ impl Ventana {
                     })),
             )
         };
-        debug_assert!(OVERLAYS == 8);
         div()
             .flex()
             .flex_col()
@@ -359,10 +417,28 @@ impl Ventana {
             .children(version)
             .child(
                 fila()
-                    .child(boton("buscar-version", Tono::Vidrio).child(t("Buscar actualizaciones")).on_click(cx.listener(|v, _, _, cx| v.buscar_version(true, cx))))
-                    .when(nueva, |d| d.child(boton("instalar-version", Tono::Claro).child(t("Instalar y volver a abrir")).on_click(cx.listener(|v, _, _, cx| v.instalar_version(cx)))))
-                    .child(boton("codigo", Tono::Vidrio).child(t("Ver el código")).on_click(|_, _, cx| cx.open_url(&format!("https://github.com/{}", actualizar::REPO))))
-                    .child(boton("registro", Tono::Vidrio).child(t("Abrir el registro de errores")).on_click(|_, _, cx| cx.reveal_path(&crate::registro::archivo()))),
+                    .child(
+                        boton("buscar-version", Tono::Vidrio)
+                            .child(t("Buscar actualizaciones"))
+                            .on_click(cx.listener(|v, _, _, cx| v.buscar_version(true, cx))),
+                    )
+                    .when(nueva, |d| {
+                        d.child(
+                            boton("instalar-version", Tono::Claro)
+                                .child(t("Instalar y volver a abrir"))
+                                .on_click(cx.listener(|v, _, _, cx| v.instalar_version(cx))),
+                        )
+                    })
+                    .child(
+                        boton("codigo", Tono::Vidrio)
+                            .child(t("Ver el código"))
+                            .on_click(|_, _, cx| cx.open_url(&format!("https://github.com/{}", actualizar::REPO))),
+                    )
+                    .child(
+                        boton("registro", Tono::Vidrio)
+                            .child(t("Abrir el registro de errores"))
+                            .on_click(|_, _, cx| cx.reveal_path(&crate::registro::archivo())),
+                    ),
             )
     }
 
@@ -457,9 +533,9 @@ impl Ventana {
             .bg(linear_gradient(160., linear_color_stop(rgb(0x6b6b70), 0.), linear_color_stop(rgb(0x2c2c2e), 1.)))
             .children(self.muestra.clone().map(|m| img(m).size_full()));
         let paso = |id: &'static str, x: &'static str, k: i32, cx: &mut Cx| {
-            boton(id, Tono::Vidrio).size(px(28.)).px_0().child(x).on_click(cx.listener(move |v, _, _, cx| {
-                v.cambiar_estilo(l, cx, |e| e.tam = e.tam.saturating_add_signed(k).clamp(20, 200))
-            }))
+            boton(id, Tono::Vidrio).size(px(28.)).px_0().child(x).on_click(
+                cx.listener(move |v, _, _, cx| v.cambiar_estilo(l, cx, |e| e.tam = e.tam.saturating_add_signed(k).clamp(20, 200))),
+            )
         };
         let mandos = div()
             .flex_1()
@@ -485,23 +561,27 @@ impl Ventana {
             .child(
                 fila()
                     .child(rotulo(t("Letra")))
-                    .child(boton("letra", Tono::Vidrio).child(e.letra.clone()).child(icono("flecha", gris())).on_click(cx.listener(|v, _, _, cx| {
-                        v.eligiendo_letra = !v.eligiendo_letra;
-                        v.letras = v.e.letras();
-                        cx.notify();
-                    })))
+                    .child(boton("letra", Tono::Vidrio).child(e.letra.clone()).child(icono("flecha", gris())).on_click(cx.listener(
+                        |v, _, _, cx| {
+                            v.eligiendo_letra = !v.eligiendo_letra;
+                            v.letras = v.e.letras();
+                            cx.notify();
+                        },
+                    )))
                     .child(paso("tam-menos", "−", -2, cx))
                     .child(format!("{}", e.tam))
                     .child(paso("tam-mas", "+", 2, cx)),
             )
             .when(self.eligiendo_letra, |d| {
-                d.child(div().id("letras").max_h(px(150.)).overflow_y_scroll().child(fila().gap_1().children(self.letras.iter().enumerate().map(|(i, n)| {
-                    let n = n.clone();
-                    opcion(("familia", i), n.clone(), n == e.letra).h(px(26.)).on_click(cx.listener(move |v, _, _, cx| {
-                        v.eligiendo_letra = false;
-                        v.cambiar_estilo(l, cx, |e| e.letra = n.clone())
-                    }))
-                }))))
+                d.child(div().id("letras").max_h(px(150.)).overflow_y_scroll().child(fila().gap_1().children(
+                    self.letras.iter().enumerate().map(|(i, n)| {
+                        let n = n.clone();
+                        opcion(("familia", i), n.clone(), n == e.letra).h(px(26.)).on_click(cx.listener(move |v, _, _, cx| {
+                            v.eligiendo_letra = false;
+                            v.cambiar_estilo(l, cx, |e| e.letra = n.clone())
+                        }))
+                    }),
+                )))
             })
             .child(fila().children([(0, "Color del texto"), (1, "Color de la caja"), (2, "Color del detalle")].map(|(n, x)| {
                 opcion(x, t(x), self.color == n).h(px(28.)).on_click(cx.listener(move |v, _, _, cx| {
@@ -516,15 +596,17 @@ impl Ventana {
                 fila()
                     .child(self.colores("estilo", &color, cx, move |v, c, cx| v.pintar_color(l, c, cx)))
                     .child(div().w(px(104.)).child(self.campos.color.clone()))
-                    .child(boton("color-aplicar", Tono::Vidrio).h(px(28.)).child(t("Aplicar")).on_click(cx.listener(move |v, _, _, cx| {
-                        let c = v.texto(&v.campos.color, cx);
-                        if crate::propiedades::color_de_hex(&c).is_some() {
-                            v.pintar_color(l, c.trim(), cx);
-                        } else {
-                            v.e.avisar(t("Ese color no se entiende. Ejemplo: #ff8800"), true);
-                            cx.notify();
-                        }
-                    }))),
+                    .child(boton("color-aplicar", Tono::Vidrio).h(px(28.)).child(t("Aplicar")).on_click(cx.listener(
+                        move |v, _, _, cx| {
+                            let c = v.texto(&v.campos.color, cx);
+                            if crate::propiedades::color_de_hex(&c).is_some() {
+                                v.pintar_color(l, c.trim(), cx);
+                            } else {
+                                v.e.avisar(t("Ese color no se entiende. Ejemplo: #ff8800"), true);
+                                cx.notify();
+                            }
+                        },
+                    ))),
             )
             .child(
                 div()
@@ -533,14 +615,17 @@ impl Ventana {
                     .gap_3()
                     .max_w(px(420.))
                     .child(rotulo(t("Fondo")))
-                    .child(self.deslizador("opacidad", e.opacidad as f32 / 100., cx, move |v, p, cx| v.cambiar_estilo(l, cx, |e| e.opacidad = (p * 100.) as u32)))
+                    .child(self.deslizador("opacidad", e.opacidad as f32 / 100., cx, move |v, p, cx| {
+                        v.cambiar_estilo(l, cx, |e| e.opacidad = (p * 100.) as u32)
+                    }))
                     .child(format!("{} %", e.opacidad)),
             )
-            .child(fila().child(boton("estilo-base", Tono::Vidrio).child(t("Volver al original")).on_click(cx.listener(move |v, _, _, cx| {
-                v.hacer(cx, |e| e.estilo_original(l));
-                v.refrescar_muestra(l);
-            }))));
-        debug_assert!(COLORES.len() == 12);
+            .child(fila().child(boton("estilo-base", Tono::Vidrio).child(t("Volver al original")).on_click(cx.listener(
+                move |v, _, _, cx| {
+                    v.hacer(cx, |e| e.estilo_original(l));
+                    v.refrescar_muestra(l);
+                },
+            ))));
         div().flex().flex_wrap().gap_5().child(muestra).child(mandos)
     }
 }

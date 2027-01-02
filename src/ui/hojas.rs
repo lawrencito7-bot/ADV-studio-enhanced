@@ -21,11 +21,8 @@ pub(super) enum Hoja {
 
 const ABIERTOS: &str = "abiertos";
 
-pub(super) const SERVIDORES: [(&str, &str); 3] = [
-    ("YouTube", "rtmp://a.rtmp.youtube.com/live2"),
-    ("Facebook", "rtmps://live-api-s.facebook.com:443/rtmp/"),
-    ("SRT", "srt://"),
-];
+pub(super) const SERVIDORES: [(&str, &str); 3] =
+    [("YouTube", "rtmp://a.rtmp.youtube.com/live2"), ("Facebook", "rtmps://live-api-s.facebook.com:443/rtmp/"), ("SRT", "srt://")];
 
 pub(super) fn opcion(id: impl Into<ElementId>, t: impl Into<SharedString>, si: bool) -> Stateful<Div> {
     boton(id, if si { Tono::Claro } else { Tono::Vidrio }).child(t.into())
@@ -87,11 +84,13 @@ impl Ventana {
             Hoja::Agregar(c) => (t("Agregar input").to_string(), self.hoja_agregar(c, cx)),
             Hoja::Input(u) => (self.e.entrada(*u).map_or(String::new(), |e| e.nombre.clone()), self.hoja_input(*u, cx)),
             Hoja::Escena(u) => (t("Escena").into(), self.hoja_escena(*u, cx)),
-            Hoja::Overlay(n) => (
-                tf!("Overlay {}  ·  {}", n + 1, self.e.nombre_overlay(*n).unwrap_or(t("vacío").into())),
-                self.hoja_overlay(*n, cx),
+            Hoja::Overlay(n) => {
+                (tf!("Overlay {}  ·  {}", n + 1, self.e.nombre_overlay(*n).unwrap_or(t("vacío").into())), self.hoja_overlay(*n, cx))
+            }
+            Hoja::Estilo(l) => (
+                (if *l == Letrero::Titulo { t("Diseño de los títulos") } else { t("Diseño de los versículos") }).into(),
+                self.hoja_estilo(*l, cx),
             ),
-            Hoja::Estilo(l) => ((if *l == Letrero::Titulo { t("Diseño de los títulos") } else { t("Diseño de los versículos") }).into(), self.hoja_estilo(*l, cx)),
             Hoja::Consola => (t("Consola X Air").into(), self.hoja_consola(cx)),
             Hoja::Ajustes => (t("Ajustes").into(), self.hoja_ajustes(cx)),
             Hoja::FinTransmision => (t("¿Terminar la transmisión en vivo?").into(), self.hoja_fin(cx)),
@@ -168,14 +167,20 @@ impl Ventana {
                     _ => t("Dirección SRT, RTSP, RTMP o HLS. Ejemplo: srt://192.168.1.20:9000"),
                 }))
                 .child(div().max_w(px(520.)).child(self.campos.valor.clone()))
-                .child(fila().child(boton("agregar-valor", Tono::Claro).child(t("Agregar")).on_click(cx.listener(move |v, _, _, cx| {
-                    let valor = v.texto(&v.campos.valor, cx);
-                    if valor.trim().is_empty() {
-                        v.e.avisar(t("Falta escribir el texto o la dirección"), true);
-                        return cx.notify();
-                    }
-                    v.agregar(c, if c.clave == "text" { &valor } else { "" }, &valor, cx);
-                })))),
+                .when(c.clave == "stream", |d| {
+                    d.child(rotulo(t("Para esperar a que se conecten contigo: srt://0.0.0.0:9000?mode=listener")))
+                })
+                .child(fila().when(c.clave == "text", |d| d.child(self.boton_renglon(&self.campos.valor, cx))).child(
+                    boton("agregar-valor", Tono::Claro).child(t("Agregar")).on_click(cx.listener(move |v, _, _, cx| {
+                        let valor = v.texto(&v.campos.valor, cx);
+                        if valor.trim().is_empty() {
+                            v.e.avisar(t("Falta escribir el texto o la dirección"), true);
+                            return cx.notify();
+                        }
+                        let nombre: String = valor.lines().next().unwrap_or_default().chars().take(28).collect();
+                        v.agregar(c, if c.clave == "text" { &nombre } else { "" }, &valor, cx);
+                    })),
+                )),
         };
         div().flex().gap_4().child(izquierda).child(derecha)
     }
@@ -185,8 +190,16 @@ impl Ventana {
         d.child(
             fila()
                 .justify_between()
-                .child(div().text_color(gris()).child(if vacio { t("No se encontró ninguno conectado.") } else { t("Haz clic en el que quieras agregar.") }))
-                .child(boton("buscar", Tono::Vidrio).child(t("Volver a buscar")).on_click(cx.listener(move |v, _, _, cx| v.abrir_agregar(c.clave, cx)))),
+                .child(div().text_color(gris()).child(if vacio {
+                    t("No se encontró ninguno conectado.")
+                } else {
+                    t("Haz clic en el que quieras agregar.")
+                }))
+                .child(
+                    boton("buscar", Tono::Vidrio)
+                        .child(t("Volver a buscar"))
+                        .on_click(cx.listener(move |v, _, _, cx| v.abrir_agregar(c.clave, cx))),
+                ),
         )
         .child(fila().children(self.aparatos.iter().enumerate().map(|(i, a)| {
             let a = a.clone();
@@ -202,7 +215,8 @@ impl Ventana {
 
     fn ya_abiertos(&self, d: Div, cx: &mut Cx) -> Div {
         let en_escena = |u: u32| self.e.escena(self.e.previa).is_some_and(|s| s.items.iter().any(|i| i.uid == u));
-        let lista: Vec<_> = self.e.entradas.iter().filter(|e| e.tipo.video && !en_escena(e.uid)).map(|e| (e.uid, e.nombre.clone())).collect();
+        let lista: Vec<_> =
+            self.e.entradas.iter().filter(|e| e.tipo.video && !en_escena(e.uid)).map(|e| (e.uid, e.nombre.clone())).collect();
         d.child(div().text_color(gris()).child(if lista.is_empty() {
             t("Todos los inputs abiertos ya están en esta escena.")
         } else {
@@ -254,41 +268,52 @@ impl Ventana {
                 let n = v.texto(&v.campos.nombre, cx);
                 v.hacer(cx, |e| e.renombrar(uid, &n));
             }))))
+            .when(e.tipo.aparato.is_some() || e.tipo.clave == "stream", |d| {
+                d.child(
+                    fila().child(
+                        boton("reconectar", Tono::Vidrio)
+                            .child(icono("reiniciar", blanco(0.9)))
+                            .child(t("Volver a conectar"))
+                            .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.reconectar(uid)))),
+                    ),
+                )
+            })
             .when(e.con_audio && e.tipo.video, |d| {
-                d.child(fila().child(opcion("audio-si", if e.audio { t("Con audio") } else { t("Sin audio") }, e.audio).on_click(
-                    cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.canal(uid, |c| c.audio = !c.audio))),
-                )))
+                d.child(
+                    fila().child(
+                        opcion("audio-si", if e.audio { t("Con audio") } else { t("Sin audio") }, e.audio)
+                            .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.canal(uid, |c| c.audio = !c.audio)))),
+                    ),
+                )
             });
         let lugar = item.map(|i| {
             let visible = i.visible;
             columna(230.)
                 .child(rotulo(t("Posición en la escena")))
                 .child(
-                    div()
-                        .flex()
-                        .gap_3()
-                        .child(self.posiciones(None, cx, move |v, p, cx| v.hacer(cx, |e| e.posicion(uid, p, 35.))))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(4.))
-                                .child(boton("completa", Tono::Vidrio).h(px(28.)).child(t("Completa")).on_click(
+                    div().flex().gap_3().child(self.posiciones(None, cx, move |v, p, cx| v.hacer(cx, |e| e.posicion(uid, p, 35.)))).child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(
+                                boton("completa", Tono::Vidrio).h(px(28.)).child(t("Completa")).on_click(
                                     cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.editar(uid, |i| i.lugar = Lugar::COMPLETA))),
-                                ))
-                                .child(boton("mas-chico", Tono::Vidrio).h(px(28.)).child(t("Más chico")).on_click(
-                                    cx.listener(move |v, _, _, cx| {
-                                        v.e.elegido = Some(uid);
-                                        v.hacer(cx, |e| e.escalar(1. / 1.1))
-                                    }),
-                                ))
-                                .child(boton("mas-grande", Tono::Vidrio).h(px(28.)).child(t("Más grande")).on_click(
-                                    cx.listener(move |v, _, _, cx| {
-                                        v.e.elegido = Some(uid);
-                                        v.hacer(cx, |e| e.escalar(1.1))
-                                    }),
-                                )),
-                        ),
+                                ),
+                            )
+                            .child(boton("mas-chico", Tono::Vidrio).h(px(28.)).child(t("Más chico")).on_click(cx.listener(
+                                move |v, _, _, cx| {
+                                    v.e.elegido = Some(uid);
+                                    v.hacer(cx, |e| e.escalar(1. / 1.1))
+                                },
+                            )))
+                            .child(boton("mas-grande", Tono::Vidrio).h(px(28.)).child(t("Más grande")).on_click(cx.listener(
+                                move |v, _, _, cx| {
+                                    v.e.elegido = Some(uid);
+                                    v.hacer(cx, |e| e.escalar(1.1))
+                                },
+                            ))),
+                    ),
                 )
                 .child(
                     fila()
@@ -299,7 +324,12 @@ impl Ventana {
                                 .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.editar(uid, |i| i.visible = !i.visible)))),
                         ),
                 )
-                .child(div().text_color(gris()).text_size(px(12.)).child(t("También puedes arrastrarlo en la Vista previa y cambiar su tamaño con la rueda del mouse.")))
+                .child(
+                    div()
+                        .text_color(gris())
+                        .text_size(px(12.))
+                        .child(t("También puedes arrastrarlo en la Vista previa y cambiar su tamaño con la rueda del mouse.")),
+                )
         });
         let quitar = columna(200.)
             .child(rotulo(t("Quitar")))
@@ -321,29 +351,26 @@ impl Ventana {
     }
 
     fn hoja_escena(&self, uid: u32, cx: &mut Cx) -> Div {
-        columna(330.)
-            .child(rotulo(t("Nombre")))
-            .child(self.campos.nombre.clone())
-            .child(
-                fila()
-                    .child(boton("nombre-escena", Tono::Claro).child(t("Guardar nombre")).on_click(cx.listener(move |v, _, _, cx| {
-                        let n = v.texto(&v.campos.nombre, cx);
-                        v.hacer(cx, |e| e.renombrar_escena(uid, &n));
-                        v.cerrar_hoja(cx);
-                    })))
-                    .child(boton("duplicar", Tono::Vidrio).child(t("Duplicar")).on_click(cx.listener(move |v, _, _, cx| {
-                        v.hacer(cx, |e| e.duplicar_escena(uid));
-                        v.cerrar_hoja(cx);
-                    })))
-                    .child(boton("eliminar-escena", Tono::Vidrio).text_color(rojo()).child(t("Eliminar")).on_click(cx.listener(
-                        move |v, _, _, cx| {
-                            v.hacer(cx, |e| e.eliminar_escena(uid));
-                            if v.e.escena(Some(uid)).is_none() {
-                                v.cerrar_hoja(cx);
-                            }
-                        },
-                    ))),
-            )
+        columna(330.).child(rotulo(t("Nombre"))).child(self.campos.nombre.clone()).child(
+            fila()
+                .child(boton("nombre-escena", Tono::Claro).child(t("Guardar nombre")).on_click(cx.listener(move |v, _, _, cx| {
+                    let n = v.texto(&v.campos.nombre, cx);
+                    v.hacer(cx, |e| e.renombrar_escena(uid, &n));
+                    v.cerrar_hoja(cx);
+                })))
+                .child(boton("duplicar", Tono::Vidrio).child(t("Duplicar")).on_click(cx.listener(move |v, _, _, cx| {
+                    v.hacer(cx, |e| e.duplicar_escena(uid));
+                    v.cerrar_hoja(cx);
+                })))
+                .child(boton("eliminar-escena", Tono::Vidrio).text_color(rojo()).child(t("Eliminar")).on_click(cx.listener(
+                    move |v, _, _, cx| {
+                        v.hacer(cx, |e| e.eliminar_escena(uid));
+                        if v.e.escena(Some(uid)).is_none() {
+                            v.cerrar_hoja(cx);
+                        }
+                    },
+                ))),
+        )
     }
 
     fn hoja_overlay(&self, n: usize, cx: &mut Cx) -> Div {
@@ -369,31 +396,37 @@ impl Ventana {
                                 .child(if o.activo { t("Ocultar") } else { t("Mostrar al aire") })
                                 .on_click(cx.listener(move |v, _, _, cx| v.overlay(n, cx))),
                         )
-                        .child(boton("vaciar", Tono::Vidrio).child(t("Vaciar")).on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.vaciar_overlay(n))))),
+                        .child(
+                            boton("vaciar", Tono::Vidrio)
+                                .child(t("Vaciar"))
+                                .on_click(cx.listener(move |v, _, _, cx| v.hacer(cx, |e| e.vaciar_overlay(n)))),
+                        ),
                 )
             });
-        let ajustar = move |v: &mut Self, cx: &mut Cx, f: &dyn Fn(&mut crate::estudio::AjusteOverlay)| v.hacer(cx, |e| e.ajustar_overlay(n, |a| f(a)));
-        let lugar = columna(250.)
-            .child(rotulo(t("Dónde")))
-            .child(
+        let ajustar = move |v: &mut Self, cx: &mut Cx, f: &dyn Fn(&mut crate::estudio::AjusteOverlay)| {
+            v.hacer(cx, |e| e.ajustar_overlay(n, |a| f(a)))
+        };
+        let lugar = columna(250.).child(rotulo(t("Dónde"))).child(
+            div().flex().gap_3().child(self.posiciones(Some(&a.pos), cx, move |v, p, cx| ajustar(v, cx, &|a| a.pos = p.into()))).child(
                 div()
                     .flex()
-                    .gap_3()
-                    .child(self.posiciones(Some(&a.pos), cx, move |v, p, cx| ajustar(v, cx, &|a| a.pos = p.into())))
+                    .flex_col()
+                    .gap(px(4.))
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.))
-                            .child(opcion("full", t("Completa"), a.pos == "full").h(px(28.)).on_click(cx.listener(move |v, _, _, cx| ajustar(v, cx, &|a| a.pos = "full".into()))))
-                            .child(div().flex().gap(px(4.)).children([("tam-menos", "−", -5.), ("tam-mas", "+", 5.)].map(|(id, t, d)| {
-                                boton(id, Tono::Vidrio).w(px(44.)).h(px(28.)).child(t).on_click(
-                                    cx.listener(move |v, _, _, cx| ajustar(v, cx, &|a| a.tam = (a.tam + d).clamp(5., 100.))),
-                                )
-                            })))
-                            .child(rotulo(tf!("Ancho {} %", a.tam.round()))),
-                    ),
-            );
+                        opcion("full", t("Completa"), a.pos == "full")
+                            .h(px(28.))
+                            .on_click(cx.listener(move |v, _, _, cx| ajustar(v, cx, &|a| a.pos = "full".into()))),
+                    )
+                    .child(div().flex().gap(px(4.)).children([("tam-menos", "−", -5.), ("tam-mas", "+", 5.)].map(|(id, t, d)| {
+                        boton(id, Tono::Vidrio)
+                            .w(px(44.))
+                            .h(px(28.))
+                            .child(t)
+                            .on_click(cx.listener(move |v, _, _, cx| ajustar(v, cx, &|a| a.tam = (a.tam + d).clamp(5., 100.))))
+                    })))
+                    .child(rotulo(tf!("Ancho {} %", a.tam.round()))),
+            ),
+        );
         let efecto = columna(240.).child(rotulo(t("Cómo entra"))).child(fila().children(EFECTOS.iter().map(|(c, nombre, _)| {
             opcion(*c, t(nombre), a.efecto == *c).on_click(cx.listener(move |v, _, _, cx| ajustar(v, cx, &|a| a.efecto = (*c).into())))
         })));

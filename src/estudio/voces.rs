@@ -15,7 +15,10 @@ const SEGURO: f32 = 0.8;
 impl Estudio {
     pub fn modelo_voz(&self) -> PathBuf {
         let propio = crate::config::carpeta_datos().join("modelos").join(MODELO);
-        let otros = [self.cfg.otro("voice_model_dir").as_str().map(PathBuf::from), crate::config::carpeta_python().map(|d| d.join("models").join(MODELO))];
+        let otros = [
+            self.cfg.otro("voice_model_dir").as_str().map(PathBuf::from),
+            crate::config::carpeta_python().map(|d| d.join("models").join(MODELO)),
+        ];
         otros.into_iter().flatten().find(|d| !modelo_listo(&propio) && modelo_listo(d)).unwrap_or(propio)
     }
 

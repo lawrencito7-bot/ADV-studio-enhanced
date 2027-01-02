@@ -326,7 +326,8 @@ impl Pincel {
 mod tests {
     use super::*;
 
-    const LARGO: &str = "Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree no se pierda. ";
+    const LARGO: &str =
+        "Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree no se pierda. ";
 
     #[test]
     fn dibuja_los_disenos_donde_toca() {

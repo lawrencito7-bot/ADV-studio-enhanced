@@ -56,17 +56,7 @@ impl Ventana {
                             .into_any_element(),
                     }),
             )
-            .child(
-                div()
-                    .w(px(DERECHA))
-                    .h_full()
-                    .flex()
-                    .flex_none()
-                    .flex_col()
-                    .gap_3()
-                    .child(self.mezclador(cx))
-                    .child(self.costado(cx)),
-            )
+            .child(div().w(px(DERECHA)).h_full().flex().flex_none().flex_col().gap_3().child(self.mezclador(cx)).child(self.costado(cx)))
     }
 
     fn monitor(&self, programa: bool, ancho: f32, alto: f32, cx: &mut Cx) -> impl IntoElement {
@@ -118,7 +108,12 @@ impl Ventana {
     /// El recuadro del input elegido. Con motor lo dibuja OBS encima del video.
     fn marco(&self) -> Option<Div> {
         let ((w, h), (x, y, a, b)) = (self.e.lienzo(), self.e.marco()?);
-        let caja = div().absolute().left(gpui::relative((x - a / 2.) / w)).top(gpui::relative((y - b / 2.) / h)).w(gpui::relative(a / w)).h(gpui::relative(b / h));
+        let caja = div()
+            .absolute()
+            .left(gpui::relative((x - a / 2.) / w))
+            .top(gpui::relative((y - b / 2.) / h))
+            .w(gpui::relative(a / w))
+            .h(gpui::relative(b / h));
         let punta = || div().absolute().size(px(9.)).bg(blanco(1.));
         Some(
             caja.border_2()
@@ -179,9 +174,7 @@ impl Ventana {
                     e.cambio();
                 })
             })))
-            .child(
-                rotulo(if al_aire > 0 { tf!("Overlays  ·  {} al aire", al_aire) } else { t("Overlays").into() }).pt_1(),
-            )
+            .child(rotulo(if al_aire > 0 { tf!("Overlays  ·  {} al aire", al_aire) } else { t("Overlays").into() }).pt_1())
             .child(div().flex().flex_wrap().gap(px(6.)).children((0..OVERLAYS).map(|n| {
                 let o = &self.e.overlays[n];
                 let tono = match (o.activo, o.contenido.is_some()) {
@@ -210,7 +203,9 @@ impl Ventana {
             .flex_none()
             .items_center()
             .gap_2()
-            .child(redondo("reiniciar", "reiniciar").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.video_reiniciar()))))
+            .child(
+                redondo("reiniciar", "reiniciar").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.hacer(cx, |e| e.video_reiniciar()))),
+            )
             .child(
                 redondo("pausa", if pausa { "play" } else { "pausa" })
                     .size(px(32.))
@@ -227,9 +222,23 @@ impl Ventana {
                     .child(self.marcar_pista(Pista::Video).absolute().size_full())
                     .child(div().absolute().top(px(10.)).w_full().h(px(4.)).rounded(px(2.)).bg(blanco(0.2)))
                     .child(div().absolute().top(px(10.)).w(gpui::relative(parte)).h(px(4.)).rounded(px(2.)).bg(blanco(0.95)))
-                    .child(div().absolute().top(px(5.)).left(gpui::relative(parte)).ml(px(-10.)).w(px(22.)).h(px(14.)).rounded(px(7.)).bg(blanco(1.))),
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(5.))
+                            .left(gpui::relative(parte))
+                            .ml(px(-10.))
+                            .w(px(22.))
+                            .h(px(14.))
+                            .rounded(px(7.))
+                            .bg(blanco(1.)),
+                    ),
             )
-            .child(div().flex_none().text_color(gris()).font_weight(FontWeight::SEMIBOLD).child(format!("{} / {}", minutos(t), minutos(total))))
+            .child(div().flex_none().text_color(gris()).font_weight(FontWeight::SEMIBOLD).child(format!(
+                "{} / {}",
+                minutos(t),
+                minutos(total)
+            )))
     }
 
     fn escenas(&self, cx: &mut Cx) -> impl IntoElement {
@@ -241,16 +250,14 @@ impl Ventana {
             .flex()
             .flex_col()
             .gap_2()
-            .child(
-                div().flex().flex_none().items_center().justify_between().child(titulo(t("Escenas"))).child(
-                    redondo("nueva-escena", "mas").on_click(cx.listener(|v, _, _, cx| {
-                        v.hacer(cx, |e| {
-                            let n = e.nueva_escena("");
-                            e.ver(n);
-                        })
-                    })),
-                ),
-            )
+            .child(div().flex().flex_none().items_center().justify_between().child(titulo(t("Escenas"))).child(
+                redondo("nueva-escena", "mas").on_click(cx.listener(|v, _, _, cx| {
+                    v.hacer(cx, |e| {
+                        let n = e.nueva_escena("");
+                        e.ver(n);
+                    })
+                })),
+            ))
             .child(div().id("lista-escenas").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap_1().children(
                 self.e.escenas.iter().map(|s| {
                     let (uid, vivo, previa) = (s.uid, self.e.en_vivo == Some(s.uid), self.e.previa == Some(s.uid));
@@ -269,7 +276,11 @@ impl Ventana {
                         .cursor_pointer()
                         .hover(|s| s.bg(blanco(0.13)))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(div().size(px(6.)).flex_none().rounded_full().bg(if vivo { rojo() } else { blanco(if previa { 1. } else { 0.3 }) }))
+                        .child(div().size(px(6.)).flex_none().rounded_full().bg(if vivo {
+                            rojo()
+                        } else {
+                            blanco(if previa { 1. } else { 0.3 })
+                        }))
                         .child(div().flex_1().min_w_0().truncate().child(s.nombre.clone()))
                         .when(vivo, |d| d.child(div().flex_none().text_size(px(12.)).text_color(rojo()).child(t("en vivo"))))
                         .child(
@@ -327,6 +338,9 @@ impl Ventana {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(div().flex_none().child((n + 1).to_string()))
                                 .child(div().flex_1().min_w_0().truncate().child(e.nombre.clone()))
+                                .when(self.e.sin_senal(e), |d| {
+                                    d.child(div().flex_none().text_size(px(11.)).text_color(rojo()).child(t("sin señal")))
+                                })
                                 .child(
                                     div()
                                         .id(("input-mas", uid))
@@ -346,7 +360,13 @@ impl Ventana {
                                 .flex()
                                 .justify_center()
                                 .gap(px(5.))
-                                .child(div().w(px(ancho_video)).h(px(ancho_video * lh / lw)).bg(rgb(0x000000)).child(self.video(Clave::Mini(uid)).size_full()))
+                                .child(
+                                    div()
+                                        .w(px(ancho_video))
+                                        .h(px(ancho_video * lh / lw))
+                                        .bg(rgb(0x000000))
+                                        .child(self.video(Clave::Mini(uid)).size_full()),
+                                )
                                 .when(e.audio, |d| d.child(medidor(e.nivel, false, 5.).w(px(7.)).h_full())),
                         ),
                 )
@@ -547,7 +567,17 @@ impl Ventana {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().flex().flex_none().gap_1().child(pestana(t("Títulos"), Lado::Titulos, cx)).child(pestana(t("Biblia"), Lado::Biblia, cx)).child(pestana(t("Voz"), Lado::Voz, cx)).child(pestana(t("Videos"), Lado::Medios, cx)).child(pestana(t("Momentos"), Lado::Momentos, cx)))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .gap_1()
+                    .child(pestana(t("Títulos"), Lado::Titulos, cx))
+                    .child(pestana(t("Biblia"), Lado::Biblia, cx))
+                    .child(pestana(t("Voz"), Lado::Voz, cx))
+                    .child(pestana(t("Videos"), Lado::Medios, cx))
+                    .child(pestana(t("Momentos"), Lado::Momentos, cx)),
+            )
             .child(vidrio(22.).flex_1().min_h_0().p_3().flex().flex_col().gap_2().map(|d| match self.lado {
                 Lado::Titulos => self.titulos(d, cx),
                 Lado::Biblia => self.biblia_rapida(d, cx),
@@ -572,7 +602,11 @@ impl Ventana {
                             .child(if visible { t("Ocultar título") } else { t("Mostrar título") })
                             .on_click(cx.listener(|v, _, _, cx| v.titulo_o_nada(cx))),
                     )
-                    .child(redondo("estilo-titulo", "ajustes").size(px(32.)).on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Estilo(Letrero::Titulo), cx)))),
+                    .child(
+                        redondo("estilo-titulo", "ajustes")
+                            .size(px(32.))
+                            .on_click(cx.listener(|v, _, _, cx| v.abrir_hoja(Hoja::Estilo(Letrero::Titulo), cx))),
+                    ),
             )
             .child(rotulo(t("Guardados")))
             .child(div().id("titulos").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().children(
@@ -592,15 +626,19 @@ impl Ventana {
                         .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(n.clone()))
                         .child(div().flex_1().min_w_0().truncate().text_color(gris()).child(c.clone()))
                         .child(
-                            div().id(("borrar-titulo", i)).p(px(2.)).rounded(px(7.)).hover(|s| s.bg(blanco(0.2))).child(icono("cerrar", gris()).size(px(13.))).on_click(
-                                cx.listener(move |v, _, _, cx| {
+                            div()
+                                .id(("borrar-titulo", i))
+                                .p(px(2.))
+                                .rounded(px(7.))
+                                .hover(|s| s.bg(blanco(0.2)))
+                                .child(icono("cerrar", gris()).size(px(13.)))
+                                .on_click(cx.listener(move |v, _, _, cx| {
                                     cx.stop_propagation();
                                     v.hacer(cx, |e| {
                                         e.cfg.titulos.remove(i);
                                         e.cambio();
                                     })
-                                }),
-                            ),
+                                })),
                         )
                         .on_click(cx.listener(move |v, _, _, cx| {
                             v.campos.titulo.update(cx, |c, cx| c.poner(&a, cx));
@@ -615,19 +653,17 @@ impl Ventana {
     }
 
     fn biblia_rapida(&self, d: Div, cx: &mut Cx) -> Div {
-        let d = d
-            .child(self.campo_cita(cx))
-            .child(
-                div()
-                    .id("pasaje")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .when(self.e.biblia.is_none(), |d| d.text_color(gris()).child(t("Carga tu Biblia en la pantalla Biblia.")))
-                    .children(self.e.pasaje.as_ref().map(|p| {
-                        div().flex().flex_col().gap_1().child(div().font_weight(FontWeight::BOLD).child(p.cita())).child(p.texto.clone())
-                    })),
-            );
+        let d = d.child(self.campo_cita(cx)).child(
+            div()
+                .id("pasaje")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .when(self.e.biblia.is_none(), |d| d.text_color(gris()).child(t("Carga tu Biblia en la pantalla Biblia.")))
+                .children(self.e.pasaje.as_ref().map(|p| {
+                    div().flex().flex_col().gap_1().child(div().font_weight(FontWeight::BOLD).child(p.cita())).child(p.texto.clone())
+                })),
+        );
         self.mandos_biblia(d, cx)
     }
 }

@@ -13,8 +13,8 @@ pub const TIPO: &str = "adv_vban_input";
 pub const PUERTO: u16 = 6980;
 
 const HZ: [u32; 21] = [
-    6000, 12000, 24000, 48000, 96000, 192_000, 384_000, 8000, 16000, 32000, 64000, 128_000, 256_000, 512_000, 11025, 22050, 44100,
-    88200, 176_400, 352_800, 705_600,
+    6000, 12000, 24000, 48000, 96000, 192_000, 384_000, 8000, 16000, 32000, 64000, 128_000, 256_000, 512_000, 11025, 22050, 44100, 88200,
+    176_400, 352_800, 705_600,
 ];
 
 /// Un paquete de audio listo para el motor. `formato`: 2 = 16 bits, 3 = 32 bits, 4 = decimal (como los numera OBS).
@@ -48,7 +48,7 @@ pub fn leer(d: &[u8]) -> Option<Paquete> {
         return None;
     }
     let crudo = d.get(28..28 + (cuadros * canales) as usize * bytes)?;
-    let pcm = if bytes == 3 { crudo.chunks_exact(3).flat_map(|m| [0, m[0], m[1], m[2]]).collect() } else { crudo.to_vec() };
+    let pcm = if bytes == 3 { crudo.as_chunks::<3>().0.iter().flat_map(|m| [0, m[0], m[1], m[2]]).collect() } else { crudo.to_vec() };
     let mut nombre = [0; 16];
     nombre.copy_from_slice(&c[8..24]);
     Some(Paquete { pcm, cuadros, canales, hz, formato, nombre, contador: u32::from_le_bytes(c[24..28].try_into().ok()?) })
@@ -153,7 +153,7 @@ pub fn registrar(api: &Api) {
     INFO.get_or_init(|| {
         let i = SourceInfo {
             id: c"adv_vban_input".as_ptr(),
-            tipo: 0,                        // input
+            tipo: 0,                       // input
             output_flags: 1 << 1 | 1 << 7, // audio, sin duplicar
             get_name: nombre,
             create: crear,
@@ -218,7 +218,7 @@ mod tests {
     fn recibe_por_la_red_y_contesta() {
         let (tx, rx) = std::sync::mpsc::channel();
         let puerto = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let r = Receptor::nuevo(puerto, move |p, t| drop(tx.send((p.contador, t))));
+        let r = Receptor::nuevo(puerto, move |p, t| tx.send((p.contador, t)).unwrap_or_default());
         let s = UdpSocket::bind("127.0.0.1:0").unwrap();
         s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
         std::thread::sleep(Duration::from_millis(150));

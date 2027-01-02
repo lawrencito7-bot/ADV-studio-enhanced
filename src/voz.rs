@@ -1,11 +1,11 @@
 //! Reconocimiento de voz en la propia PC con Vosk: nada sale a internet. Corre en su hilo; la interfaz solo lee eventos.
 //! El modelo (español, 39 MB) no viene incluido: se descarga cuando el usuario lo pide.
 
-use crate::tf;
-use crate::idioma::t;
 use crate::biblia::simple;
 use crate::citas::Sugerencias;
 use crate::ffi::{Api, AudioData, Obj};
+use crate::idioma::t;
+use crate::tf;
 use libloading::Library;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -148,7 +148,11 @@ fn frase(v: &Value) -> Option<Evento> {
     let lista = v["result"].as_array().cloned().unwrap_or_default();
     let n = |p: &Value, k: &str, d: f64| p[k].as_f64().unwrap_or(d) as f32;
     let confianza = if lista.is_empty() { 1.0 } else { lista.iter().map(|p| n(p, "conf", 1.0)).sum::<f32>() / lista.len() as f32 };
-    let palabras = lista.iter().map(|p| Palabra { texto: p["word"].as_str().unwrap_or_default().into(), desde: n(p, "start", 0.), hasta: n(p, "end", 0.) });
+    let palabras = lista.iter().map(|p| Palabra {
+        texto: p["word"].as_str().unwrap_or_default().into(),
+        desde: n(p, "start", 0.),
+        hasta: n(p, "end", 0.),
+    });
     Some(Evento::Frase { texto, palabras: palabras.collect(), confianza })
 }
 

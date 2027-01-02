@@ -72,15 +72,14 @@ mod tests {
             if r.ends_with("idioma.rs") {
                 continue;
             }
-            let c = std::fs::read_to_string(&r).unwrap();
+            let c = std::fs::read_to_string(&r).unwrap().replace('\r', "");
             let c: String = c.split("\n#[cfg(test)]\nmod tests").next().unwrap().into();
-            for (i, abre) in c.match_indices("t(\"").chain(c.match_indices("tf!(\"")) {
+            for (i, abre) in c.match_indices("t(").chain(c.match_indices("tf!(")) {
                 let antes = c[..i].chars().next_back().unwrap_or(' ');
-                if antes.is_alphanumeric() || antes == '_' || antes == '.' {
-                    continue;
+                let resto = c[i + abre.len()..].trim_start();
+                if let Some(resto) = resto.strip_prefix('"').filter(|_| !antes.is_alphanumeric() && !"_.".contains(antes)) {
+                    v.insert(resto[..resto.find('"').unwrap()].into());
                 }
-                let resto = &c[i + abre.len()..];
-                v.insert(resto[..resto.find('"').unwrap()].into());
             }
         }
     }

@@ -10,20 +10,20 @@ mod paneles;
 mod produccion;
 mod ventanas;
 
+use crate::atajos;
 use crate::audio::db_a_pos;
 use crate::campo::{self, Campo};
 use crate::config::Guardado;
-use crate::atajos;
 use crate::estudio::{Estudio, Letrero, reloj, tipo};
 use crate::iconos::{Iconos, icono};
 use crate::idioma::t;
 use crate::motor::{Aparato, Lugar, Motor};
 use crate::tf;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Canvas, Context, Div, ElementId, Entity, FocusHandle,
-    FontWeight, Hsla, Image, ImageFormat, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathPromptOptions,
-    Pixels, Point, SharedString, Stateful, TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, canvas,
-    div, ease_out_quint, fill, hsla, img, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, size,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Canvas, Context, Div, ElementId, Entity, FocusHandle, FontWeight,
+    Hsla, Image, ImageFormat, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathPromptOptions, Pixels, Point, SharedString,
+    Stateful, TitlebarOptions, Window, WindowBounds, WindowControlArea, WindowOptions, canvas, div, ease_out_quint, fill, hsla, img,
+    linear_color_stop, linear_gradient, point, prelude::*, px, rgb, size,
 };
 use hojas::Hoja;
 use opciones::{Panel, Pestana};
@@ -79,10 +79,12 @@ enum Pista {
 /// Una esquina del input elegido, agarrada para cambiar su tamaño.
 struct Esquina {
     lugar: Lugar,
-    caja: (f32, f32, f32, f32),
+    caja: crate::estudio::Caja,
     lado: (f32, f32),
 }
 
+/// Dónde quedó cada pista la última vez que se pintó.
+type Pistas = Rc<RefCell<HashMap<Pista, Bounds<Pixels>>>>;
 type AlArrastrar = Rc<dyn Fn(&mut Ventana, f32, &mut Cx)>;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -230,7 +232,7 @@ pub struct Ventana {
     lado: Lado,
     campos: Campos,
     aparatos: Vec<Aparato>,
-    pistas: Rc<RefCell<HashMap<Pista, Bounds<Pixels>>>>,
+    pistas: Pistas,
     arrastre: Option<Pista>,
     /// Libro y capítulo abiertos en la pantalla de Biblia.
     libro: usize,
@@ -497,9 +499,7 @@ impl Ventana {
     }
 
     fn biblia_o_nada(&mut self, cx: &mut Cx) {
-        self.hacer(cx, |e| {
-            if e.letrero_visible(Letrero::Biblia) { e.ocultar_letrero(Letrero::Biblia) } else { e.mostrar_biblia() }
-        });
+        self.hacer(cx, |e| if e.letrero_visible(Letrero::Biblia) { e.ocultar_letrero(Letrero::Biblia) } else { e.mostrar_biblia() });
     }
 
     fn citar(&mut self, cx: &mut Cx) {
@@ -751,8 +751,18 @@ impl Ventana {
             .child(
                 boton("grabar", if graba.is_some() { Tono::Rojo } else { Tono::Vidrio })
                     .when(cerrando, |b| b.opacity(0.5))
-                    .child(div().size(px(9.)).map(|d| if graba.is_some() { d.rounded(px(2.)).bg(blanco(1.)) } else { d.rounded_full().bg(rojo()) }))
-                    .child(if graba.is_some() { t("Detener grabación") } else if cerrando { t("Guardando") } else { t("Grabar") })
+                    .child(
+                        div()
+                            .size(px(9.))
+                            .map(|d| if graba.is_some() { d.rounded(px(2.)).bg(blanco(1.)) } else { d.rounded_full().bg(rojo()) }),
+                    )
+                    .child(if graba.is_some() {
+                        t("Detener grabación")
+                    } else if cerrando {
+                        t("Guardando")
+                    } else {
+                        t("Grabar")
+                    })
                     .on_click(cx.listener(|v, _, _, cx| v.grabar_o_parar(cx))),
             )
             .child(
@@ -761,12 +771,17 @@ impl Ventana {
                     .child(if transmite.is_some() { t("Detener transmisión") } else { t("Transmitir") })
                     .on_click(cx.listener(|v, _, _, cx| v.transmitir_o_parar(cx))),
             )
-            .children([("minimizar", "Minimizar", WindowControlArea::Min), ("maximizar", max, WindowControlArea::Max), ("cerrar", "Cerrar", WindowControlArea::Close)].map(
-                |(i, id, area)| {
+            .children(
+                [
+                    ("minimizar", "Minimizar", WindowControlArea::Min),
+                    ("maximizar", max, WindowControlArea::Max),
+                    ("cerrar", "Cerrar", WindowControlArea::Close),
+                ]
+                .map(|(i, id, area)| {
                     let b = div().id(id).size(px(32.)).flex().flex_none().items_center().justify_center().rounded(px(10.));
                     b.hover(|s| s.bg(blanco(0.14))).window_control_area(area).child(icono(i, blanco(0.9)))
-                },
-            ))
+                }),
+            )
     }
 
     /// Biblia, Producción y Audio: una gota de vidrio se desliza hasta la elegida.
@@ -861,27 +876,19 @@ impl Render for Ventana {
                         .shadow(vec![BoxShadow::new(px(0.), px(0.), blanco(0.20 * luz)).blur_radius(px(LUZ / 4.))]),
                 )
             })
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .p(px(BORDE))
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .child(self.barra(window, cx))
-                    .child(div().relative().flex_1().min_h_0().w_full().child(cuerpo).with_animation(
-                        ("seccion-entra", self.cambios),
-                        Animation::new(Duration::from_millis(320)).with_easing(ease_out_quint()),
-                        move |d, t| d.left(px(lado * (1. - t))).opacity(0.2 + 0.8 * t),
-                    )),
-            )
+            .child(div().absolute().inset_0().p(px(BORDE)).flex().flex_col().gap_3().child(self.barra(window, cx)).child(
+                div().relative().flex_1().min_h_0().w_full().child(cuerpo).with_animation(
+                    ("seccion-entra", self.cambios),
+                    Animation::new(Duration::from_millis(320)).with_easing(ease_out_quint()),
+                    move |d, t| d.left(px(lado * (1. - t))).opacity(0.2 + 0.8 * t),
+                ),
+            ))
             .child(esconder_los_demas(&self.videos).absolute().size_0())
     }
 }
 
 /// El hueco donde va un video. `pistas`: recuerda dónde quedó la Vista previa, para poder mover cosas en ella.
-fn hueco(videos: &Rc<RefCell<Videos>>, pistas: Option<Rc<RefCell<HashMap<Pista, Bounds<Pixels>>>>>, c: Clave) -> Canvas<()> {
+fn hueco(videos: &Rc<RefCell<Videos>>, pistas: Option<Pistas>, c: Clave) -> Canvas<()> {
     let videos = videos.clone();
     canvas(
         |_, _, _| (),
@@ -925,7 +932,14 @@ fn esconder_los_demas(videos: &Rc<RefCell<Videos>>) -> Canvas<()> {
 #[cfg(test)]
 pub fn textos_de_tablas() -> impl Iterator<Item = &'static str> {
     ajustes::SECCIONES.iter().map(|s| s.0).chain(consola::TIPOS.iter().map(|t| t.1)).chain([
-        "Izquierda", "Centro", "Derecha", "Color del texto", "Color de la caja", "Color del detalle", "Guardar texto", "Guardar .srt",
+        "Izquierda",
+        "Centro",
+        "Derecha",
+        "Color del texto",
+        "Color de la caja",
+        "Color del detalle",
+        "Guardar texto",
+        "Guardar .srt",
     ])
 }
 
